@@ -17,6 +17,27 @@ fn formats_a_foreign_parsed_program() {
 }
 
 #[test]
+fn aligns_a_foreign_parsed_program() {
+  // the unformatted text before the values is measured after formatting it
+  let text = "const   a = 1;\nconst {b,c} = d;\n";
+  let allocator = Allocator::default();
+  let ret = Parser::new(&allocator, text, SourceType::ts())
+    .with_options(parse_options())
+    .with_config(TokensParserConfig)
+    .parse();
+  let result = dprint_plugin_typescript::format_program(FormatProgramOptions {
+    program: &ret.program,
+    tokens: &ret.tokens,
+    config: &ConfigurationBuilder::new().align_assignments(true).build(),
+    external_formatter: None,
+    memory: &FormatMemory::new(),
+  })
+  .unwrap()
+  .unwrap();
+  assert_eq!(result, "const a        = 1;\nconst { b, c } = d;\n");
+}
+
+#[test]
 fn respects_the_ignore_file_comment() {
   let result = format_foreign("// dprint-ignore-file\nconst  t  =  5 ;", true).unwrap();
   assert_eq!(result, None);

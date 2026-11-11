@@ -139,6 +139,7 @@ pub(super) fn gen_class_decl_or_expr<'a>(node: ClassDeclOrExpr<'a>, context: &mu
     node.members,
     |members| use_consistent_quotes_for_members(members.iter().copied()),
     |context, members| {
+      store_align_paddings(&members, false, context);
       gen_membered_body(
         GenMemberedBodyOptions {
           node: node.member_node,
@@ -225,11 +226,13 @@ pub(super) fn gen_enum_decl<'a>(node: &'a TSEnumDeclaration<'a>, context: &mut C
 
   // body
   let member_spacing = context.config.enum_declaration_member_spacing;
+  let members: BumpVec<'a, Node<'a>> = node.body.members.iter().map(|x| x.into_node()).collect_in(context.arena.bump());
+  store_align_paddings(&members, false, context);
   items.extend(gen_membered_body(
     GenMemberedBodyOptions {
       // the enum body has the braces of the members
       node: (&node.body).into_node(),
-      members: node.body.members.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
+      members,
       start_header_lsil: Some(start_header_lsil),
       brace_position: context.config.enum_declaration_brace_position,
       block_padding: context.config.enum_declaration_block_padding,
@@ -816,16 +819,18 @@ pub(super) fn gen_module_or_namespace_decl<'a>(node: ModuleOrNamespaceDecl<'a>, 
     if let Some(body) = body {
       match body {
         ModuleOrNamespaceBody::ModuleBlock(block) => {
+          // directives (ex. "use strict") always come before the statements
+          let members: BumpVec<'a, Node<'a>> = block
+            .directives
+            .iter()
+            .map(|x| x.into_node())
+            .chain(block.body.iter().map(|x| x.into_node()))
+            .collect_in(context.arena.bump());
+          store_align_paddings(&members, false, context);
           items.extend(gen_membered_body(
             GenMemberedBodyOptions {
               node: block.into_node(),
-              // directives (ex. "use strict") always come before the statements
-              members: block
-                .directives
-                .iter()
-                .map(|x| x.into_node())
-                .chain(block.body.iter().map(|x| x.into_node()))
-                .collect_in(context.arena.bump()),
+              members,
               start_header_lsil: Some(start_header_lsil),
               brace_position: context.config.module_declaration_brace_position,
               block_padding: context.config.module_declaration_block_padding,

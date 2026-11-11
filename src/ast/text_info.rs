@@ -145,6 +145,15 @@ impl<'a> TextLines<'a> {
     line_index
   }
 
+  pub fn line_start(&self, line_index: usize) -> SourcePos {
+    SourcePos::new(self.line_starts[line_index])
+  }
+
+  /// Gets the end of the line, which is before the newline character(s).
+  pub fn line_end(&self, line_index: usize) -> SourcePos {
+    line_end(self.text, &self.line_starts, line_index)
+  }
+
   /// Gets the 0-indexed column of the position, which is the number of
   /// chars from the start of the line.
   pub fn column_index(&self, pos: SourcePos) -> usize {

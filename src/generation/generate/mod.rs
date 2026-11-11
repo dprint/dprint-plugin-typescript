@@ -20,6 +20,7 @@ use crate::configuration::*;
 use crate::tailwind;
 use crate::utils;
 
+mod align;
 mod class;
 mod comments;
 mod declarations;
@@ -32,6 +33,7 @@ mod statements;
 mod stream;
 mod types;
 
+use align::*;
 use class::*;
 use comments::*;
 use declarations::*;
@@ -46,6 +48,7 @@ use statements::*;
 use stream::*;
 use types::*;
 
+pub(crate) use align::AlignPadding;
 pub(crate) use comments::detached_preamble_len;
 pub(crate) use helpers::StmtGroupKind;
 pub(crate) use helpers::get_semicolon_on_later_line;

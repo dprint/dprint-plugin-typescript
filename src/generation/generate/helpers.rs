@@ -433,6 +433,7 @@ pub(super) struct GeneratedStmt<'a> {
 
 impl<'a> StmtsGenerator<'a> {
   pub(super) fn new(inner_range: SourceRange, stmts: BumpVec<'a, Node<'a>>, context: &mut Context<'a>) -> Self {
+    store_align_paddings(&stmts, false, context);
     let blank_lines_after_imports = context.config.module_blank_lines_after_imports.map(|count| count as usize);
     let is_import_stmts = if blank_lines_after_imports.is_some() {
       stmts

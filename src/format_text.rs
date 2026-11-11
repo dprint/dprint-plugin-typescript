@@ -19,6 +19,7 @@ use super::generation::generate;
 use super::parsing::ParseOptions;
 use super::parsing::ParsedSource;
 use super::parsing::parse_program;
+use super::parsing::parse_source_type;
 
 pub struct FormatTextOptions<'a> {
   pub path: &'a Path,
@@ -208,6 +209,39 @@ fn inner_format_program<'a>(
 /// Formats a program whose data was already built (ex. along with the child index
 /// for range formatting), which saves building it again.
 pub(crate) fn format_program_info<'a>(
+  arena_pool: &'a ArenaPool,
+  program: ProgramInfo<'a>,
+  config: &'a Configuration,
+  external_formatter: Option<&'a ExternalFormatter<'a>>,
+) -> Result<Option<String>> {
+  if !config.align_assignments {
+    return format_program_info_once(arena_pool, program, config, external_formatter);
+  }
+
+  // the alignment is measured from the text before the aligned values, so it's done
+  // on the text that was already formatted without it
+  let unaligned_config = Configuration {
+    align_assignments: false,
+    ..config.clone()
+  };
+  let Some(unaligned) = format_program_info_once(arena_pool, program, &unaligned_config, external_formatter)? else {
+    return format_program_info_once(arena_pool, program, config, external_formatter);
+  };
+  let unaligned: Arc<str> = unaligned.into();
+  let parsed_source = parse_source_type("".into(), unaligned.clone(), program.source_type(), None)?;
+  let aligned = parsed_source.with_program(|program, tokens| {
+    let data = ProgramData::new(program, tokens);
+    format_program_info_once(arena_pool, ProgramInfo::new(&data), config, external_formatter)
+  })?;
+  let aligned = aligned.unwrap_or_else(|| unaligned.to_string());
+  if is_same_text(&aligned, program.text()) {
+    Ok(None)
+  } else {
+    Ok(Some(aligned))
+  }
+}
+
+fn format_program_info_once<'a>(
   arena_pool: &'a ArenaPool,
   program: ProgramInfo<'a>,
   config: &'a Configuration,

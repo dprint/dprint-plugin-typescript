@@ -580,10 +580,12 @@ pub(super) fn gen_object_lit<'a>(node: &'a ObjectExpression<'a>, context: &mut C
     node,
     |node| use_consistent_quotes_for_members(node.properties.iter().map(|p| p.into_node())),
     |context, node| {
+      let members: BumpVec<'a, Node<'a>> = node.properties.iter().map(|x| x.into_node()).collect_in(context.arena.bump());
+      store_align_paddings(&members, true, context);
       gen_object_like_node(
         GenObjectLikeNodeOptions {
           node: node.into_node(),
-          members: node.properties.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
+          members,
           separator: context.config.object_expression_trailing_commas.into(),
           prefer_hanging: context.config.object_expression_prefer_hanging,
           prefer_single_line: context.config.object_expression_prefer_single_line,

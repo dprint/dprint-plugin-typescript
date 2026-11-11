@@ -17,7 +17,7 @@ use crate::Result;
 use crate::ast::SourceTextInfo;
 
 /// Parses the provided text with the given source type.
-pub(super) fn parse_source_type(specifier: Arc<str>, text: Arc<str>, source_type: SourceType, allocator_pool: Option<&AllocatorPool>) -> Result<ParsedSource> {
+pub(crate) fn parse_source_type(specifier: Arc<str>, text: Arc<str>, source_type: SourceType, allocator_pool: Option<&AllocatorPool>) -> Result<ParsedSource> {
   // the positions would all be offset by the byte order mark, so strip it. This
   // only reallocates in the rare case that one is actually present.
   let text: Arc<str> = match text.strip_prefix('\u{FEFF}') {
