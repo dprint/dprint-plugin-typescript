@@ -1,0 +1,50 @@
+-- file.js --
+== should keep the holes in an assignment ==
+[,] = a;
+[a, ,] = b;
+[, a] = b;
+[a, , b, , , c] = d;
+[[,] = g()] = a;
+[...[,]] = a;
+
+[expect]
+[,] = a;
+[a, ,] = b;
+[, a] = b;
+[a, , b, , , c] = d;
+[[,] = g()] = a;
+[...[,]] = a;
+
+== should keep the holes in a for of or for in statement ==
+for ([,] of a) {}
+for ([a, ,] of b) {}
+for ([,] in a) {}
+
+[expect]
+for ([,] of a) {}
+for ([a, ,] of b) {}
+for ([,] in a) {}
+
+== should keep the holes in a parameter ==
+const f = ([,]) => {};
+const g = ([a, ,] = b) => {};
+function h([,], [...[,]]) {}
+class A { m([,]) {} }
+
+[expect]
+const f = ([,]) => {};
+const g = ([a, ,] = b) => {};
+function h([,], [...[,]]) {}
+class A {
+    m([,]) {}
+}
+
+== should keep the holes in a declaration ==
+const [,] = a;
+const [a, ,] = b;
+const [[,] = g()] = c;
+
+[expect]
+const [,] = a;
+const [a, ,] = b;
+const [[,] = g()] = c;

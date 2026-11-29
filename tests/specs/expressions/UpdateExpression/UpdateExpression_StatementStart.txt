@@ -1,0 +1,30 @@
+-- file.js --
+== should keep the parens when the statement would otherwise start with a block or declaration ==
+({}.x)++;
+({}.x++);
+(function() {}.x)--;
+(class {}.x)++;
+(let[0])++;
+
+[expect]
+({}.x)++;
+({}.x++);
+(function() {}.x)--;
+(class {}.x)++;
+(let[0])++;
+
+== should keep the parens in an arrow function body ==
+x => (({}.a)++);
+x => ({}.a)++;
+
+[expect]
+(x => (({}.a)++));
+(x => ({}.a)++);
+
+== should remove the parens when not necessary ==
+(a.b)++;
+++(a.b);
+
+[expect]
+a.b++;
+++a.b;

@@ -1,0 +1,13 @@
+== should keep the jsdoc before a union with a single type in place ==
+export type C =
+    /**
+     * Doc.
+     */
+    | 'a';
+
+[expect]
+export type C =
+    /**
+     * Doc.
+     */
+    "a";

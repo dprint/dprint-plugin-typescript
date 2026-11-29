@@ -12,6 +12,8 @@ const u = 2;
 
 See [here](https://github.com/dprint/dprint/tree/main/crates/development#test-specs) for more details.
 
+To test that formatting errors, put `~~ expectError: true ~~` at the top of the file, `(skip-format-twice)` in the description, and the error as the expected text. See `tests/specs/errors` for examples.
+
 ## Corpus test
 
 The specs are small, so the corpus test also formats real files and reports the files that are still changing after being formatted 20 times, whose formatted text doesn't parse, or that panic. It only counts the files that change when formatted again but stop changing after a few formats. It's skipped unless the `DPRINT_TS_CORPUS` environment variable is set to the corpus directories.

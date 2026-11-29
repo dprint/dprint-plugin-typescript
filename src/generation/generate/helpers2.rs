@@ -1378,7 +1378,13 @@ pub(super) fn gen_assignment_op_to<'a>(
   op_to: &'static StringContainer<'static>,
   context: &mut Context<'a>,
 ) -> PrintItems<'a> {
-  let op_token = context.token_finder.get_previous_token(&expr);
+  let mut op_token = context.token_finder.get_previous_token(&expr);
+  // oxc doesn't keep the parens of an assignment target in the ast (ex. `({ a: (b.c) } = d)`)
+  while let Some(token) = op_token
+    && token.kind == TokenKind::LParen
+  {
+    op_token = context.token_finder.get_previous_token(token);
+  }
   #[cfg(debug_assertions)]
   assert_has_op(_op, op_token, context);
 

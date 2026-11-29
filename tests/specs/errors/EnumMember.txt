@@ -1,0 +1,33 @@
+~~ expectError: true ~~
+== should error for a computed key that is an identifier (skip-format-twice) ==
+enum Test {
+    [e] = 1,
+}
+
+[expect]
+Computed property names are not allowed in enums. at file:///file.ts:2:6
+
+      [e] = 1,
+       ~
+
+== should error for a computed key that is an expression (skip-format-twice) ==
+enum Test {
+    [/* c */ f + g] = 4,
+}
+
+[expect]
+Computed property names are not allowed in enums. at file:///file.ts:2:14
+
+      [/* c */ f + g] = 4,
+               ~~~~~
+
+== should error for a computed key that is a template with a substitution (skip-format-twice) ==
+enum Test {
+    [`a${b}`] = 1,
+}
+
+[expect]
+Computed property names are not allowed in enums. at file:///file.ts:2:6
+
+      [`a${b}`] = 1,
+       ~~~~~~~

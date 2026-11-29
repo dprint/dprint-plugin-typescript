@@ -1,0 +1,52 @@
+-- file.js --
+== should format an assignment to a variable named await ==
+await  =  1;
+
+[expect]
+await = 1;
+
+== should format a label named await ==
+await :  1;
+
+[expect]
+await: 1;
+
+== should format an escaped label named await ==
+aw\u0061it :  1;
+
+[expect]
+await: 1;
+
+== should format a class named await ==
+var C  =  class await {};
+
+[expect]
+var C = class await {};
+
+== should format a function named await ==
+(function await(await) {});
+(function* await(await) {});
+
+[expect]
+(function await(await) {});
+(function* await(await) {});
+
+== should format await before instanceof ==
+x  =  await  instanceof Function;
+
+[expect]
+x = await instanceof Function;
+
+== should format await at the end of an expression ==
+x  =  await;
+
+[expect]
+x = await;
+
+== should format a call to a function named await ==
+x  =  await;
+await(a);
+
+[expect]
+x = await;
+await(a);

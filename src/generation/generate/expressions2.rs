@@ -681,6 +681,11 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
     return false;
   }
 
+  // keep for `({}.a = 1);` because `{` starts a block at the start of a statement
+  if is_statement_expr_starting_like_block_or_declaration(node, context) {
+    return false;
+  }
+
   // keep when there is a JSDoc because it could be a type assertion or satisfies
   for c in node.leading_comments_fast(context.program) {
     if c.kind == CommentKind::Block && c.text.starts_with('*') {
@@ -773,6 +778,18 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
   }
 
   return false;
+
+  /// Gets if the node's an assignment or update that's a statement, which can't start the statement without parens.
+  fn is_statement_expr_starting_like_block_or_declaration<'a>(node: &'a ParenthesizedExpression<'a>, context: &Context<'a>) -> bool {
+    if !matches!(node.into_node().parent(context.program), Some(Node::ExpressionStatement(_))) {
+      return false;
+    }
+    let mut expr = &node.expression;
+    while let Expression::ParenthesizedExpression(paren_expr) = expr {
+      expr = &paren_expr.expression;
+    }
+    matches!(expr, Expression::AssignmentExpression(_) | Expression::UpdateExpression(_)) && starts_like_block_or_declaration(expr, context)
+  }
 
   /// Gets if the node is a member expression that isn't a property of `super` (swc's `MemberExpr`).
   fn is_non_super_member_expr(node: Node) -> bool {
@@ -1434,24 +1451,12 @@ pub(super) fn gen_update_expr<'a>(node: &'a UpdateExpression<'a>, context: &mut 
     if !matches!(
       argument,
       SimpleAssignmentTarget::TSAsExpression(_) | SimpleAssignmentTarget::TSSatisfiesExpression(_) | SimpleAssignmentTarget::TSTypeAssertion(_)
-    ) {
+    ) && !(has_surrounding_paren_tokens(argument_node, context) && starts_like_block_or_declaration(&argument_node, context))
+    {
       return gen_node(argument_node, context);
     }
 
-    new_line_group(
-      conditions::with_indent_if_start_of_line_indented(gen_node_in_parens(
-        |context| gen_node(argument_node, context),
-        GenNodeInParensOptions {
-          inner_range: argument_node.range(),
-          prefer_hanging: true,
-          allow_open_paren_trailing_comments: true,
-          single_line_space_around: context.config.paren_expression_space_around,
-          inline_multi_line_last_value_start_ln: None,
-        },
-        context,
-      ))
-      .into_print_items(context.arena),
-    )
+    gen_assignment_target_in_parens(argument_node, context)
   }
 }
 

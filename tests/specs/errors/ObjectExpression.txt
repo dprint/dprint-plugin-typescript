@@ -1,0 +1,63 @@
+~~ expectError: true ~~
+== should error for an assignment property (skip-format-twice) ==
+asdf({
+    testing = 5,
+    other = "testing",
+    asdf: "asdf",
+});
+
+[expect]
+Invalid assignment in object literal at file:///file.ts:2:5
+
+      testing = 5,
+      ~~~~~~~~~~~
+
+Invalid assignment in object literal at file:///file.ts:3:5
+
+      other = "testing",
+      ~~~~~~~~~~~~~~~~~
+
+== should error for an assignment property when formatting a range within its value (skip-format-twice) ==
+const   b  =  {
+    x :  1,
+    z  =  {
+        a :  1,
+        [|b :  2,|]
+    },
+};
+
+[expect]
+Invalid assignment in object literal at file:///file.ts:3:5
+
+      z  =  {
+      ~~~~~~~
+          a :  1,
+  ~~~~~~~~~~~~~~~
+  ...
+      },
+  ~~~~~
+
+== should error for an assignment property when formatting a range beside it (skip-format-twice) ==
+const   b  =  {
+    x :  1,
+    [|y :  2|],
+    z  =  3,
+};
+
+[expect]
+Invalid assignment in object literal at file:///file.ts:4:5
+
+      z  =  3,
+      ~~~~~~~
+
+== should error for an assignment property when formatting a range with it (skip-format-twice) ==
+const   b  =  {
+    x :  1,
+    [|z  =  3|],
+};
+
+[expect]
+Invalid assignment in object literal at file:///file.ts:3:5
+
+      z  =  3,
+      ~~~~~~~

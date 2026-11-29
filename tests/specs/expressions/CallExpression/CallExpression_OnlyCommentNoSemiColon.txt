@@ -1,0 +1,19 @@
+== should keep the comment in the parens when there is no semi-colon ==
+p.then(/*a*/)
+
+[expect]
+p.then(/*a*/);
+
+== should keep the comments in the parens of chained calls ==
+p.then(/*a*/)
+    .then(/* b */)
+
+[expect]
+p.then(/*a*/)
+    .then(/* b */);
+
+== should keep the comment in the parens of a new expression ==
+new A(/*a*/)
+
+[expect]
+new A(/*a*/);

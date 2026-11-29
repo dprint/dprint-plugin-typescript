@@ -1,0 +1,48 @@
+-- file.js --
+== should keep the escapes in let and async since they change how the code is parsed ==
+l\u0065t // c
+a;
+for (\u0061sync of a) {}
+var l\u0065t = \u0061sync;
+
+[expect]
+l\u0065t; // c
+a;
+for (\u0061sync of a) {}
+var l\u0065t = \u0061sync;
+
+== should format escaped keywords as property names ==
+var y = { bre\u0061k: x };
+var { c\u0061se: x } = y;
+({ def\u{61}ult: x } = y);
+obj.th\u0072ow = 42;
+obj?.i\u0066;
+class A {
+    bre\u0061k() {}
+    static n\u0065w = 1;
+}
+
+[expect]
+var y = { break: x };
+var { case: x } = y;
+({ default: x } = y);
+obj.throw = 42;
+obj?.if;
+class A {
+    break() {}
+    static new = 1;
+}
+
+== should format identifiers with unicode 17 characters ==
+var \u088f  =  1;
+var \u{88F}  =  1;
+var a\u1acf  =  1;
+var ࢏  =  1;
+var a᫏  =  1;
+
+[expect]
+var ࢏ = 1;
+var ࢏ = 1;
+var a᫏ = 1;
+var ࢏ = 1;
+var a᫏ = 1;

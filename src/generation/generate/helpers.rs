@@ -109,7 +109,7 @@ pub(super) fn get_array_like_values<'a>(node: Node<'a>, nodes: Vec<Option<Node<'
       .map(|value| match value {
         Some(value) if !matches!(value, Node::Elision(_)) => {
           // skip the comma that separates the value from what's after it
-          previous_end = match value.next_token_fast(program) {
+          previous_end = match get_token_after_target_parens(value, program) {
             Some(token) if token.kind == TokenKind::Comma => token.end(),
             _ => value.end(),
           };
@@ -129,6 +129,12 @@ pub(super) fn get_array_like_values<'a>(node: Node<'a>, nodes: Vec<Option<Node<'
     // faster
     nodes.into_iter().map(|n| NodeOrSeparator::Node(n.unwrap())).collect::<Vec<_>>()
   }
+}
+
+/// Gets the token after the value of an array or object along with any close parens, since oxc
+/// doesn't keep the parens of an assignment target in the ast (ex. `[(a.b), c] = d`).
+fn get_token_after_target_parens<'a>(value: Node<'a>, program: ProgramInfo<'a>) -> Option<&'a TokenAndSpan> {
+  value.next_tokens_fast(program).iter().find(|token| token.kind != TokenKind::RParen)
 }
 
 /// Gets if an array-like node is multi-line because of how it's written (ex. a newline after the open bracket).
@@ -1889,6 +1895,9 @@ pub(super) fn gen_node_with_separator<'a>(value: Node<'a>, generated_separator: 
   fn get_comma_token<'a>(element: Node<'a>, context: &mut Context<'a>) -> Option<&'a TokenAndSpan> {
     match context.token_finder.get_next_token_if_comma(&element) {
       Some(comma) => Some(comma),
+      None if matches!(context.current_node, Node::ArrayAssignmentTarget(_) | Node::ObjectAssignmentTarget(_)) => {
+        get_token_after_target_parens(element, context.program).filter(|token| token.kind == TokenKind::Comma)
+      }
       None => context.token_finder.get_last_token_within_if_comma(&element), // may occur for type literals
     }
   }

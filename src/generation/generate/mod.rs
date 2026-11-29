@@ -149,7 +149,11 @@ pub(super) fn gen_node_with_inner_gen<'a>(
     let node_items = gen_file_text_as_is(node_text, node_text_end, TrimLineEnds::No, context);
     items.extend(inner_gen(node_items, context));
   } else {
-    items.extend(inner_gen(gen_node_inner(node, context), context));
+    let mut node_items = gen_node_inner(node, context);
+    if is_destructuring_target_with_parens(node, context) {
+      node_items = surround_with_parens(node_items);
+    }
+    items.extend(inner_gen(node_items, context));
   }
 
   // Get the trailing comments -- This needs to be done based on the parse
@@ -627,13 +631,17 @@ pub(super) fn is_jsx_text_generated_as_is<'a>(node: Node<'a>, context: &Context<
 }
 
 /// Generates an assignment target (ex. the left side of an assignment), which
-/// keeps its parens when it's a type assertion (ex. `(x as T) = 1`) since the
-/// code would otherwise be invalid. oxc doesn't keep these parens in the ast.
+/// keeps its parens when it's not an identifier (ex. `(x as T) = 1` or `({}.x) = 1`)
+/// since the code might otherwise be invalid. oxc doesn't keep these parens in the ast.
 pub(super) fn gen_assignment_target<'a>(target: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let is_type_assertion = matches!(target, Node::TSAsExpression(_) | Node::TSSatisfiesExpression(_) | Node::TSTypeAssertion(_));
-  if !is_type_assertion || !has_surrounding_paren_tokens(target, context) {
+  if !keeps_assignment_target_parens(target, context) {
     return gen_node(target, context);
   }
+  gen_assignment_target_in_parens(target, context)
+}
+
+/// Generates an assignment target surrounded in parens.
+pub(super) fn gen_assignment_target_in_parens<'a>(target: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let generated_items = conditions::with_indent_if_start_of_line_indented(gen_node_in_parens(
     |context| gen_node(target, context),
     GenNodeInParensOptions {
@@ -649,7 +657,50 @@ pub(super) fn gen_assignment_target<'a>(target: Node<'a>, context: &mut Context<
   new_line_group(generated_items)
 }
 
-fn has_surrounding_paren_tokens<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
+/// Gets if the node is an assignment target within a destructuring assignment
+/// (ex. `a.b` in `[(a.b)] = c`) that has parens to keep.
+fn is_destructuring_target_with_parens<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
+  matches!(
+    context.parent(),
+    Node::ArrayAssignmentTarget(_) | Node::AssignmentTargetWithDefault(_) | Node::AssignmentTargetRest(_) | Node::AssignmentTargetPropertyProperty(_)
+  ) && keeps_assignment_target_parens(node, context)
+}
+
+fn keeps_assignment_target_parens<'a>(target: Node<'a>, context: &Context<'a>) -> bool {
+  let should_keep = match target {
+    Node::IdentifierReference(ident) => match ident.name.as_str() {
+      // ex. `for ((let) of a) {}`
+      "let" => true,
+      // `for (async of a) {}` is a syntax error
+      "async" => matches!(target.parent(context.program), Some(Node::ForOfStatement(stmt)) if !stmt.r#await),
+      _ => false,
+    },
+    Node::StaticMemberExpression(_)
+    | Node::ComputedMemberExpression(_)
+    | Node::PrivateFieldExpression(_)
+    | Node::TSAsExpression(_)
+    | Node::TSSatisfiesExpression(_)
+    | Node::TSTypeAssertion(_)
+    | Node::TSNonNullExpression(_) => true,
+    _ => false,
+  };
+  should_keep && has_surrounding_paren_tokens(target, context)
+}
+
+/// Gets if a statement can't start with the node because its first tokens start a
+/// block or declaration (ex. `{}.a`, `function() {}.a`, or `let[0]`).
+pub(super) fn starts_like_block_or_declaration<'a>(node: &impl SourceRanged, context: &Context<'a>) -> bool {
+  let tokens = node.tokens_fast(context.program);
+  let next_kind = tokens.get(1).map(|t| t.kind);
+  match tokens.first().map(|t| t.kind) {
+    Some(TokenKind::LCurly | TokenKind::Function | TokenKind::Class) => true,
+    Some(TokenKind::Async) => next_kind == Some(TokenKind::Function),
+    Some(TokenKind::Let) => next_kind == Some(TokenKind::LBrack),
+    _ => false,
+  }
+}
+
+pub(super) fn has_surrounding_paren_tokens<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
   context.token_finder.get_previous_token_if_open_paren(&node).is_some() && context.token_finder.get_next_token_if_close_paren(&node).is_some()
 }
 

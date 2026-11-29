@@ -425,7 +425,7 @@ pub(super) fn gen_identifier<'a>(node: &'a IdentifierReference<'a>, context: &mu
   // note: swc stored whether an identifier was optional (ex. `a?: string`), but oxc stores it on
   // the parent (ex. FormalParameter), which generates the `?`
   let mut items = PrintItems::new(context.arena);
-  items.push_str_runtime_width_computed(node.name.as_str());
+  items.push_str_runtime_width_computed(get_ident_text(node.name.as_str(), node, context));
   items
 }
 
@@ -439,12 +439,22 @@ pub(super) fn gen_binding_identifier<'a>(node: &'a BindingIdentifier<'a>, contex
   // note: swc's binding identifier included the definite assignment (`!`) and the type
   // annotation, which oxc stores on the parent (ex. VariableDeclarator, FormalParameter)
   let mut items = PrintItems::new(context.arena);
-  items.push_str_runtime_width_computed(node.name.as_str());
+  items.push_str_runtime_width_computed(get_ident_text(node.name.as_str(), node, context));
   items
 }
 
 pub(super) fn gen_label_identifier<'a>(node: &'a LabelIdentifier<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
-  items.push_str_runtime_width_computed(node.name.as_str());
+  items.push_str_runtime_width_computed(get_ident_text(node.name.as_str(), node, context));
   items
+}
+
+/// Gets the text of an identifier, which keeps the escapes in `let` and `async`
+/// because they change how the code's parsed (ex. `for (\u0061sync of a) {}`).
+fn get_ident_text<'a>(name: &'a str, node: &impl SourceRanged, context: &Context<'a>) -> &'a str {
+  if matches!(name, "let" | "async") {
+    node.text_fast(context.program)
+  } else {
+    name
+  }
 }

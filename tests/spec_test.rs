@@ -121,7 +121,10 @@ fn main() {
       // reuse the memory between formats like the Wasm plugin does
       let arena_pool = ArenaPool::new();
       Arc::new(move |file_name, file_text, range, spec_config| {
-        let spec_config: ConfigKeyMap = serde_json::from_value(spec_config.clone().into()).unwrap();
+        let mut spec_config = spec_config.clone();
+        // the expected text of these specs is the error
+        let expect_error = spec_config.remove("expectError").is_some_and(|value| value == true);
+        let spec_config: ConfigKeyMap = serde_json::from_value(spec_config.into()).unwrap();
         let config_result = resolve_config(spec_config, &global_config);
         ensure_no_diagnostics(&config_result.diagnostics);
 
@@ -134,10 +137,14 @@ fn main() {
           arena_pool: Some(&arena_pool),
         };
         let result = match range {
-          Some(range) => format_text_range(options, range)?,
-          None => format_text(options)?,
+          Some(range) => format_text_range(options, range),
+          None => format_text(options),
         };
-        Ok(result)
+        match result {
+          Err(err) if expect_error => Ok(Some(format!("{err}\n"))),
+          Ok(_) if expect_error => Err("Expected formatting to error, but it didn't.".into()),
+          result => Ok(result?),
+        }
       })
     },
     Arc::new(move |_file_name, _file_text, _spec_config| {

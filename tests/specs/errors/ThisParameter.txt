@@ -1,0 +1,43 @@
+~~ expectError: true ~~
+== should error when a method parameter that is not the first is named this (skip-format-twice) ==
+class Test {
+    test(testing, this) {
+    }
+}
+
+[expect]
+Identifier expected. 'this' is a reserved word that cannot be used here. at file:///file.ts:2:19
+
+      test(testing, this) {
+                    ~~~~
+
+== should error when a function parameter that is not the first is named this (skip-format-twice) ==
+function test(testing, this) {
+}
+
+[expect]
+Identifier expected. 'this' is a reserved word that cannot be used here. at file:///file.ts:1:24
+
+  function test(testing, this) {
+                         ~~~~
+
+== should error when a function expression parameter that is not the first is named this (skip-format-twice) ==
+const t = function(testing, this) {};
+
+[expect]
+Identifier expected. 'this' is a reserved word that cannot be used here. at file:///file.ts:1:29
+
+  const t = function(testing, this) {};
+                              ~~~~
+
+== should error when an object method parameter that is not the first is named this (skip-format-twice) ==
+const o = {
+    test(testing, this) {
+    }
+};
+
+[expect]
+Identifier expected. 'this' is a reserved word that cannot be used here. at file:///file.ts:2:19
+
+      test(testing, this) {
+                    ~~~~
