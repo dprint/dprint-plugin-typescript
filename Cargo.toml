@@ -14,6 +14,7 @@ crate-type = ["lib", "cdylib"]
 
 [profile.release]
 opt-level = 3
+codegen-units = 1
 debug = false
 lto = true
 debug-assertions = false
@@ -39,13 +40,14 @@ capacity_builder = "0.5.0"
 dprint-core = { version = "0.75.2", features = ["formatting"] }
 dprint-core-macros = "0.1.0"
 globset = "0.4"
-oxc_allocator = "0.158.0"
-oxc_ast = "0.158.0"
-oxc_ast_visit = "0.158.0"
-oxc_diagnostics = "0.158.0"
-oxc_parser = "0.158.0"
-oxc_span = "0.158.0"
-oxc_syntax = "0.158.0"
+memchr = "2.7"
+oxc_allocator = "0.160.0"
+oxc_ast = "0.160.0"
+oxc_ast_visit = "0.160.0"
+oxc_diagnostics = "0.160.0"
+oxc_parser = "0.160.0"
+oxc_span = "0.160.0"
+oxc_syntax = "0.160.0"
 percent-encoding = "2.3.1"
 rustc-hash = "2.1.1"
 self_cell = "1.2.0"

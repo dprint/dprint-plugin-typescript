@@ -387,10 +387,12 @@ pub(super) fn get_ts_import_type_options_with_value<'a>(options: &'a ObjectExpre
     return None;
   }
   match &options.properties[0] {
-    ObjectPropertyKind::ObjectProperty(prop) if prop.kind == PropertyKind::Init && !prop.computed && !prop.method && !prop.shorthand => match &prop.key {
-      PropertyKey::StaticIdentifier(ident) if ident.name.as_str() == "with" => Some(&prop.value),
-      _ => None,
-    },
+    ObjectPropertyKind::ObjectProperty(prop) if prop.kind == PropertyKind::Init && !prop.key.is_computed() && !prop.method && !prop.shorthand => {
+      match &prop.key {
+        PropertyKey::StaticIdentifier(ident) if ident.name.as_str() == "with" => Some(&prop.value),
+        _ => None,
+      }
+    }
     _ => None,
   }
 }

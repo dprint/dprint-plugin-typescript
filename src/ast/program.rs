@@ -20,7 +20,6 @@ pub struct ProgramData<'a> {
   tokens: TokenContainer,
   comments: CommentContainer<'a>,
   parents: Vec<Option<Node<'a>>>,
-  nodes: Vec<Option<Node<'a>>>,
 }
 
 impl<'a> ProgramData<'a> {
@@ -31,8 +30,8 @@ impl<'a> ProgramData<'a> {
     let comments = CommentContainer::new(text, &program.comments, tokens.tokens());
     let mut parent_collector = ParentCollector {
       stack: Vec::with_capacity(32),
-      parents: Vec::new(),
-      nodes: Vec::new(),
+      // there's rarely more nodes than this, so this usually only allocates once
+      parents: Vec::with_capacity(tokens.tokens().len() * 3 / 2 + 16),
     };
     parent_collector.visit_program(program);
     Self {
@@ -41,7 +40,6 @@ impl<'a> ProgramData<'a> {
       tokens,
       comments,
       parents: parent_collector.parents,
-      nodes: parent_collector.nodes,
     }
   }
 }
@@ -96,19 +94,15 @@ impl<'a> ProgramInfo<'a> {
 
   /// Gets the children of the provided node in source order.
   ///
-  /// Note that this searches every node, so it should only be used sparingly.
+  /// Note that this visits every node, so it should only be used sparingly.
   pub fn children(&self, node: Node<'a>) -> Vec<Node<'a>> {
-    let node_id = node.node_id();
-    let mut children = self
-      .data
-      .parents
-      .iter()
-      .zip(self.data.nodes.iter())
-      .filter_map(|(parent, child)| match (parent, child) {
-        (Some(parent), Some(child)) if parent.node_id() == node_id => Some(*child),
-        _ => None,
-      })
-      .collect::<Vec<_>>();
+    let mut collector = ChildrenCollector {
+      program: *self,
+      node,
+      children: Vec::new(),
+    };
+    collector.visit_program(self.data.program);
+    let mut children = collector.children;
     children.sort_by_key(|child| (child.start(), std::cmp::Reverse(child.end())));
     children
   }
@@ -131,7 +125,6 @@ impl SourceRanged for ProgramInfo<'_> {
 struct ParentCollector<'a> {
   stack: Vec<Node<'a>>,
   parents: Vec<Option<Node<'a>>>,
-  nodes: Vec<Option<Node<'a>>>,
 }
 
 impl<'a> Visit<'a> for ParentCollector<'a> {
@@ -139,14 +132,26 @@ impl<'a> Visit<'a> for ParentCollector<'a> {
     let index = kind.node_id().index();
     if self.parents.len() <= index {
       self.parents.resize(index + 1, None);
-      self.nodes.resize(index + 1, None);
     }
     self.parents[index] = self.stack.last().copied();
-    self.nodes[index] = Some(kind);
     self.stack.push(kind);
   }
 
   fn leave_node(&mut self, _kind: AstKind<'a>) {
     self.stack.pop();
+  }
+}
+
+struct ChildrenCollector<'a> {
+  program: ProgramInfo<'a>,
+  node: Node<'a>,
+  children: Vec<Node<'a>>,
+}
+
+impl<'a> Visit<'a> for ChildrenCollector<'a> {
+  fn enter_node(&mut self, kind: AstKind<'a>) {
+    if self.program.parent(kind).is_some_and(|parent| parent.node_id() == self.node.node_id()) {
+      self.children.push(kind);
+    }
   }
 }

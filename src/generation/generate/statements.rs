@@ -191,7 +191,7 @@ pub(super) fn find_class_names_sort_options<'a>(node: Node<'a>, context: &Contex
       Node::ComputedMemberExpression(_) => return None,
       // only a key value property is one of these, not a method, getter, setter or computed key
       Node::ObjectProperty(prop) => {
-        if prop.method || prop.kind != PropertyKind::Init || (prop.computed && child.start() < prop.value.start()) {
+        if prop.method || prop.kind != PropertyKind::Init || (prop.key.is_computed() && child.start() < prop.value.start()) {
           return None;
         }
       }
@@ -490,7 +490,7 @@ pub(super) fn gen_binding_property<'a>(node: &'a BindingProperty<'a>, context: &
     // the value has the key, along with the default value when it has one (ex. `a = 1`)
     items.extend(gen_node((&node.value).into_node(), context));
   } else {
-    items.extend(gen_pat_prop_key((&node.key).into_node(), node.computed, context));
+    items.extend(gen_pat_prop_key((&node.key).into_node(), node.key.is_computed(), context));
     items.extend(gen_assignment((&node.value).into_node(), sc!(":"), context));
   }
   items
@@ -605,7 +605,7 @@ pub(super) fn gen_assignment_target_property_identifier<'a>(node: &'a Assignment
 /// Generates a key and value property of an object assignment target (ex. `a: b` or `[a]: b = 1`).
 pub(super) fn gen_assignment_target_property_property<'a>(node: &'a AssignmentTargetPropertyProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
-  items.extend(gen_pat_prop_key((&node.name).into_node(), node.computed, context));
+  items.extend(gen_pat_prop_key((&node.name).into_node(), node.name.is_computed(), context));
   items.extend(gen_assignment((&node.binding).into_node(), sc!(":"), context));
   items
 }
@@ -649,7 +649,7 @@ pub(super) fn gen_method_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Co
       is_generator: function.generator,
       is_optional: false,
       key: (&node.key).into_node(),
-      computed: node.computed,
+      computed: node.key.is_computed(),
       type_params: function.type_parameters.as_ref().map(|x| x.into_node()),
       params: get_function_params(function, context),
       return_type: function.return_type.as_ref().map(|x| x.into_node()),

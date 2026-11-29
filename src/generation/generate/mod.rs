@@ -129,7 +129,9 @@ pub(super) fn gen_node_with_inner_gen<'a>(
     } else {
       let leading_comments = context.comments.leading_comments_with_previous(node_start);
       has_ignore_comment = get_has_ignore_comment(&leading_comments, node, context);
-      items.extend(gen_comments_as_leading(&node_range, leading_comments, context));
+      if !leading_comments.is_empty() {
+        items.extend(gen_comments_as_leading(&node_range, leading_comments, context));
+      }
     }
   }
 
@@ -154,7 +156,9 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   // stack order because certain nodes like binary expressions are flattened
   if node_end != parent_end || context.parent().kind() == NodeKind::Program {
     let trailing_comments = context.comments.trailing_comments_with_previous(node_end);
-    items.extend(gen_comments_as_trailing(&node_range, trailing_comments, context));
+    if !trailing_comments.is_empty() {
+      items.extend(gen_comments_as_trailing(&node_range, trailing_comments, context));
+    }
   }
 
   let items = if let Some((ln, isol)) = context.take_current_before_comments_start_info() {
@@ -557,6 +561,7 @@ pub(super) fn get_has_ignore_comment<'a>(leading_comments: &CommentsIterator<'a>
   let comments = match node.parent(context.program) {
     Some(Node::JSXElement(jsx_element)) => get_comments_for_jsx_children(&jsx_element.children, &node.start(), context),
     Some(Node::JSXFragment(jsx_fragment)) => get_comments_for_jsx_children(&jsx_fragment.children, &node.start(), context),
+    _ if leading_comments.is_empty() => return false,
     _ => leading_comments.clone(),
   };
 

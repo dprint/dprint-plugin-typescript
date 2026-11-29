@@ -501,7 +501,7 @@ pub(super) fn gen_getter_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Co
       is_optional: false,
       is_override: false,
       key: (&node.key).into_node(),
-      computed: node.computed,
+      computed: node.key.is_computed(),
       type_params: None,
       params: get_function_params(function, context),
       return_type: function.return_type.as_ref().map(|x| x.into_node()),
@@ -520,7 +520,7 @@ pub(super) fn gen_key_value_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut
 
 /// Generates the key of an object property, which is surrounded by brackets when computed.
 pub(super) fn gen_object_property_key<'a>(node: &'a ObjectProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  if node.computed {
+  if node.key.is_computed() {
     gen_computed_prop_name((&node.key).into_node(), context)
   } else {
     gen_quotable_prop((&node.key).into_node(), context)
@@ -786,12 +786,12 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
   /// Gets if the range is within the computed key of the node (swc's `ComputedPropName`).
   fn is_in_computed_key(node: Node, range: SourceRange) -> bool {
     let (computed, key_range) = match node {
-      Node::ObjectProperty(prop) => (prop.computed, prop.key.range()),
-      Node::BindingProperty(prop) => (prop.computed, prop.key.range()),
-      Node::AssignmentTargetPropertyProperty(prop) => (prop.computed, prop.name.range()),
-      Node::MethodDefinition(method) => (method.computed, method.key.range()),
-      Node::PropertyDefinition(prop) => (prop.computed, prop.key.range()),
-      Node::AccessorProperty(prop) => (prop.computed, prop.key.range()),
+      Node::ObjectProperty(prop) => (prop.key.is_computed(), prop.key.range()),
+      Node::BindingProperty(prop) => (prop.key.is_computed(), prop.key.range()),
+      Node::AssignmentTargetPropertyProperty(prop) => (prop.name.is_computed(), prop.name.range()),
+      Node::MethodDefinition(method) => (method.key.is_computed(), method.key.range()),
+      Node::PropertyDefinition(prop) => (prop.key.is_computed(), prop.key.range()),
+      Node::AccessorProperty(prop) => (prop.key.is_computed(), prop.key.range()),
       _ => return false,
     };
     computed && key_range.contains(&range)
@@ -842,7 +842,7 @@ pub(super) fn gen_setter_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Co
       is_optional: false,
       is_override: false,
       key: (&node.key).into_node(),
-      computed: node.computed,
+      computed: node.key.is_computed(),
       type_params: None,
       params: get_function_params(function, context),
       return_type: function.return_type.as_ref().map(|x| x.into_node()),

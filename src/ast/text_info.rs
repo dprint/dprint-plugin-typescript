@@ -106,22 +106,43 @@ impl SourceTextInfo {
   }
 }
 
+/// The number of bytes in each block of [`TextLines::block_line_indexes`].
+const LINE_BLOCK_SIZE: usize = 64;
+
 /// Line information borrowed from the text, which is what formatting uses.
 pub struct TextLines<'a> {
   text: &'a str,
   line_starts: Vec<u32>,
+  /// The line index at the start of each block of text.
+  block_line_indexes: Vec<u32>,
 }
 
 impl<'a> TextLines<'a> {
   pub fn new(text: &'a str) -> Self {
+    let line_starts = get_line_starts(text);
+    let mut block_line_indexes = Vec::with_capacity(text.len() / LINE_BLOCK_SIZE + 1);
+    let mut line_index = 0;
+    for block_start in (0..=text.len()).step_by(LINE_BLOCK_SIZE) {
+      while line_starts.get(line_index + 1).is_some_and(|&start| start as usize <= block_start) {
+        line_index += 1;
+      }
+      block_line_indexes.push(line_index as u32);
+    }
     Self {
       text,
-      line_starts: get_line_starts(text),
+      line_starts,
+      block_line_indexes,
     }
   }
 
+  #[inline]
   pub fn line_index(&self, pos: SourcePos) -> usize {
-    line_index(&self.line_starts, pos)
+    // the position is only a few lines at most after the start of its block
+    let mut line_index = self.block_line_indexes[pos.as_index() / LINE_BLOCK_SIZE] as usize;
+    while self.line_starts.get(line_index + 1).is_some_and(|&start| start <= pos.as_u32()) {
+      line_index += 1;
+    }
+    line_index
   }
 
   /// Gets the 0-indexed column of the position, which is the number of
@@ -135,11 +156,7 @@ impl<'a> TextLines<'a> {
 fn get_line_starts(text: &str) -> Vec<u32> {
   let mut line_starts = Vec::with_capacity(text.len() / 30 + 1);
   line_starts.push(0);
-  for (i, b) in text.bytes().enumerate() {
-    if b == b'\n' {
-      line_starts.push((i + 1) as u32);
-    }
-  }
+  line_starts.extend(memchr::memchr_iter(b'\n', text.as_bytes()).map(|i| (i + 1) as u32));
   line_starts
 }
 
@@ -185,5 +202,24 @@ mod test {
     assert_eq!(text_info.line_end(1), SourcePos::new(4));
     assert_eq!(text_info.line_text(1), "3");
     assert_eq!(text_info.line_end(3), SourcePos::new(10));
+  }
+
+  #[test]
+  fn text_lines_line_index() {
+    let long_line = "a".repeat(LINE_BLOCK_SIZE * 2);
+    let empty_lines = "\n".repeat(LINE_BLOCK_SIZE * 2);
+    let texts = [
+      "".to_string(),
+      "\n".to_string(),
+      "a".to_string(),
+      format!("{long_line}\n{empty_lines}{long_line}"),
+      format!("{empty_lines}{long_line}\n"),
+    ];
+    for text in &texts {
+      let text_lines = TextLines::new(text);
+      for pos in (0..=text.len()).map(SourcePos::from_index) {
+        assert_eq!(text_lines.line_index(pos), line_index(&text_lines.line_starts, pos), "pos {pos}");
+      }
+    }
   }
 }

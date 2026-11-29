@@ -37,9 +37,9 @@ impl SourceRanged for Comment<'_> {
 pub struct CommentContainer<'a> {
   comments: Vec<Comment<'a>>,
   /// Token start to the range of indexes in `comments`.
-  leading: FxHashMap<SourcePos, (u32, u32)>,
+  leading: CommentMap,
   /// Token end to the range of indexes in `comments`.
-  trailing: FxHashMap<SourcePos, (u32, u32)>,
+  trailing: CommentMap,
 }
 
 impl<'a> CommentContainer<'a> {
@@ -68,22 +68,68 @@ impl<'a> CommentContainer<'a> {
     Self { comments, leading, trailing }
   }
 
+  #[inline]
   pub fn leading_comments(&self, pos: SourcePos) -> CommentsIterator<'_> {
-    match self.leading.get(&pos) {
-      Some(&(start, end)) => CommentsIterator::new(&self.comments[start as usize..end as usize]),
-      None => CommentsIterator::empty(),
-    }
+    CommentsIterator::new(self.leading_comments_slice(pos))
   }
 
+  #[inline]
   pub fn trailing_comments(&self, pos: SourcePos) -> CommentsIterator<'_> {
-    match self.trailing.get(&pos) {
-      Some(&(start, end)) => CommentsIterator::new(&self.comments[start as usize..end as usize]),
-      None => CommentsIterator::empty(),
+    CommentsIterator::new(self.trailing_comments_slice(pos))
+  }
+
+  #[inline]
+  pub fn leading_comments_slice(&self, pos: SourcePos) -> &[Comment<'a>] {
+    self.comments_at(&self.leading, pos)
+  }
+
+  #[inline]
+  pub fn trailing_comments_slice(&self, pos: SourcePos) -> &[Comment<'a>] {
+    self.comments_at(&self.trailing, pos)
+  }
+
+  #[inline(always)]
+  fn comments_at(&self, map: &CommentMap, pos: SourcePos) -> &[Comment<'a>] {
+    if map.has_comments(pos) { self.existing_comments_at(map, pos) } else { &[] }
+  }
+
+  #[cold]
+  fn existing_comments_at(&self, map: &CommentMap, pos: SourcePos) -> &[Comment<'a>] {
+    match map.ranges.get(&pos) {
+      Some(&(start, end)) => &self.comments[start as usize..end as usize],
+      None => &[],
     }
   }
 }
 
-type CommentMap = FxHashMap<SourcePos, (u32, u32)>;
+/// Map of position to a range of comment indexes.
+///
+/// Nearly every position that's looked up doesn't have comments, so a bit
+/// per position is checked before looking in the map.
+#[derive(Default)]
+struct CommentMap {
+  has_comments: Vec<u64>,
+  ranges: FxHashMap<SourcePos, (u32, u32)>,
+}
+
+impl CommentMap {
+  #[inline(always)]
+  fn has_comments(&self, pos: SourcePos) -> bool {
+    match self.has_comments.get(pos.as_index() / 64) {
+      Some(word) => word & (1 << (pos.as_index() % 64)) != 0,
+      None => false,
+    }
+  }
+
+  fn insert(&mut self, pos: SourcePos, range: (u32, u32)) {
+    let word_index = pos.as_index() / 64;
+    if word_index >= self.has_comments.len() {
+      self.has_comments.resize(word_index + 1, 0);
+    }
+    self.has_comments[word_index] |= 1 << (pos.as_index() % 64);
+    self.ranges.insert(pos, range);
+  }
+}
 
 /// Gets the comments between each pair of tokens, which are the leading comments
 /// at the start of the token after them and the trailing comments at the end of
@@ -131,149 +177,97 @@ fn attach_comments(comments: &[Comment], tokens: &[TokenAndSpan]) -> (CommentMap
 }
 
 /// An iterator over slices of comments.
+///
+/// There's usually none or only one slice, so this only allocates for more.
 #[derive(Clone)]
 pub struct CommentsIterator<'a> {
-  slices: smallvec_lite::SmallSlices<'a>,
-  outer_index: usize,
-  inner_index: usize,
+  /// Only empty when there are no more comments.
+  first: &'a [Comment<'a>],
+  /// The non-empty slices after the first one.
+  rest: Vec<&'a [Comment<'a>]>,
 }
 
 impl<'a> CommentsIterator<'a> {
+  #[inline]
   pub fn empty() -> Self {
+    Self::new(&[])
+  }
+
+  #[inline]
+  pub fn new(comments: &'a [Comment<'a>]) -> Self {
     Self {
-      slices: Default::default(),
-      outer_index: 0,
-      inner_index: 0,
+      first: comments,
+      rest: Vec::new(),
     }
   }
 
-  pub fn new(comments: &'a [Comment<'a>]) -> Self {
-    let mut iterator = Self::empty();
-    iterator.push_slice(comments);
-    iterator
+  #[inline]
+  pub fn push_slice(&mut self, comments: &'a [Comment<'a>]) {
+    if comments.is_empty() {
+      return;
+    }
+    if self.is_empty() {
+      self.first = comments;
+    } else {
+      self.rest.push(comments);
+    }
   }
 
   pub fn extend(&mut self, iterator: CommentsIterator<'a>) {
-    for slice in iterator.slices.iter() {
-      self.slices.push(slice);
+    if iterator.is_empty() {
+      return;
+    }
+    if self.is_empty() {
+      *self = iterator;
+    } else {
+      self.rest.push(iterator.first);
+      self.rest.extend(iterator.rest);
     }
   }
 
+  /// Gets if there are no comments remaining.
+  #[inline]
   pub fn is_empty(&self) -> bool {
-    self.slices.is_empty()
+    self.first.is_empty()
   }
 
+  #[inline]
   pub fn peek_last_comment(&self) -> Option<&'a Comment<'a>> {
-    self.slices.iter().last().and_then(|c| c.last())
-  }
-
-  fn push_slice(&mut self, comments: &'a [Comment<'a>]) {
-    if !comments.is_empty() {
-      self.slices.push(comments);
-    }
+    self.rest.last().unwrap_or(&self.first).last()
   }
 }
 
 impl<'a> Iterator for CommentsIterator<'a> {
   type Item = &'a Comment<'a>;
 
+  #[inline]
   fn next(&mut self) -> Option<Self::Item> {
-    loop {
-      let slice = self.slices.get(self.outer_index)?;
-      if let Some(comment) = slice.get(self.inner_index) {
-        self.inner_index += 1;
-        return Some(comment);
-      }
-      self.outer_index += 1;
-      self.inner_index = 0;
+    let (comment, remaining) = self.first.split_first()?;
+    self.first = remaining;
+    if remaining.is_empty() && !self.rest.is_empty() {
+      self.first = self.rest.remove(0);
     }
+    Some(comment)
   }
 
   fn size_hint(&self) -> (usize, Option<usize>) {
-    let mut count = 0;
-    for (i, slice) in self.slices.iter().enumerate().skip(self.outer_index) {
-      count += if i == self.outer_index {
-        slice.len() - self.inner_index.min(slice.len())
-      } else {
-        slice.len()
-      };
-    }
+    let count = self.first.len() + self.rest.iter().map(|slice| slice.len()).sum::<usize>();
     (count, Some(count))
   }
 }
 
 impl DoubleEndedIterator for CommentsIterator<'_> {
   fn next_back(&mut self) -> Option<Self::Item> {
-    // only used rarely, so collect what's remaining and pop from the end
-    let mut remaining = self.clone().collect::<Vec<_>>();
-    let last = remaining.pop()?;
-    // rebuild this iterator without the last comment
-    let mut new_iterator = CommentsIterator::empty();
-    let all = remaining;
-    *self = CommentsIterator::empty();
-    for comment in all {
-      new_iterator.push_slice(std::slice::from_ref(comment));
+    let Some(last_slice) = self.rest.last_mut() else {
+      let (comment, remaining) = self.first.split_last()?;
+      self.first = remaining;
+      return Some(comment);
+    };
+    let (comment, remaining) = last_slice.split_last()?;
+    *last_slice = remaining;
+    if remaining.is_empty() {
+      self.rest.pop();
     }
-    *self = new_iterator;
-    Some(last)
-  }
-}
-
-mod smallvec_lite {
-  use super::Comment;
-
-  const INLINE_LEN: usize = 4;
-
-  /// A small vector of comment slices that avoids allocating in the common case.
-  #[derive(Clone)]
-  pub enum SmallSlices<'a> {
-    Inline { slices: [&'a [Comment<'a>]; INLINE_LEN], len: usize },
-    Heap(Vec<&'a [Comment<'a>]>),
-  }
-
-  impl Default for SmallSlices<'_> {
-    fn default() -> Self {
-      SmallSlices::Inline {
-        slices: [&[]; INLINE_LEN],
-        len: 0,
-      }
-    }
-  }
-
-  impl<'a> SmallSlices<'a> {
-    pub fn push(&mut self, slice: &'a [Comment<'a>]) {
-      match self {
-        SmallSlices::Inline { slices, len } => {
-          if *len < INLINE_LEN {
-            slices[*len] = slice;
-            *len += 1;
-          } else {
-            let mut vec = slices.to_vec();
-            vec.push(slice);
-            *self = SmallSlices::Heap(vec);
-          }
-        }
-        SmallSlices::Heap(vec) => vec.push(slice),
-      }
-    }
-
-    pub fn as_slice(&self) -> &[&'a [Comment<'a>]] {
-      match self {
-        SmallSlices::Inline { slices, len } => &slices[..*len],
-        SmallSlices::Heap(vec) => vec,
-      }
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &'a [Comment<'a>]> + '_ {
-      self.as_slice().iter().copied()
-    }
-
-    pub fn get(&self, index: usize) -> Option<&'a [Comment<'a>]> {
-      self.as_slice().get(index).copied()
-    }
-
-    pub fn is_empty(&self) -> bool {
-      self.as_slice().is_empty()
-    }
+    Some(comment)
   }
 }

@@ -136,7 +136,7 @@ pub(super) fn gen_method_signature<'a>(node: &'a TSMethodSignature<'a>, context:
         TSMethodSignatureKind::Get => MethodSignatureLikeKind::Getter,
         TSMethodSignatureKind::Set => MethodSignatureLikeKind::Setter,
       },
-      computed: node.computed,
+      computed: node.key.is_computed(),
       optional: node.optional,
       key: (&node.key).into_node(),
       parameters_range: node.get_parameters_range(context),
@@ -230,7 +230,7 @@ pub(super) fn gen_property_signature<'a>(node: &'a TSPropertySignature<'a>, cont
     items.push_sc(sc!("readonly "));
   }
 
-  items.extend(if node.computed {
+  items.extend(if node.key.is_computed() {
     gen_computed_prop_like(
       |context| gen_node((&node.key).into_node(), context),
       GenComputedPropLikeOptions {
@@ -327,7 +327,7 @@ pub(super) fn use_consistent_quotes_for_members<'a>(mut members: impl Iterator<I
     match key {
       PropertyKey::StaticIdentifier(ident) => !is_text_valid_identifier(ident.name.as_str()),
       PropertyKey::Identifier(ident) => !is_text_valid_identifier(ident.name.as_str()),
-      PropertyKey::StringLiteral(str) => match str.value.as_str() {
+      PropertyKey::StaticStringLiteral(str) | PropertyKey::StringLiteral(str) => match str.value.as_str() {
         Some(text) => !is_text_valid_identifier(text),
         None => true,
       },
@@ -336,8 +336,8 @@ pub(super) fn use_consistent_quotes_for_members<'a>(mut members: impl Iterator<I
   }
 
   // swc had a computed key as a separate kind of property name, which is never checked
-  fn check_prop_name(key: &PropertyKey, computed: bool) -> bool {
-    !computed && check_expr(key)
+  fn check_prop_name(key: &PropertyKey) -> bool {
+    !key.is_computed() && check_expr(key)
   }
 
   members.any(|m| match m {
@@ -346,12 +346,12 @@ pub(super) fn use_consistent_quotes_for_members<'a>(mut members: impl Iterator<I
     // With `--strictPropertyInitialization`, TS treats properties
     // with quoted names differently than unquoted ones.
     // See https://github.com/microsoft/TypeScript/pull/20075
-    Node::MethodDefinition(method) => method.kind != MethodDefinitionKind::Constructor && check_prop_name(&method.key, method.computed),
+    Node::MethodDefinition(method) => method.kind != MethodDefinitionKind::Constructor && check_prop_name(&method.key),
     // interface members
     Node::TSPropertySignature(signature) => check_expr(&signature.key),
     Node::TSMethodSignature(signature) => signature.kind != TSMethodSignatureKind::Method && check_expr(&signature.key),
     // object members
-    Node::ObjectProperty(prop) => !prop.shorthand && check_prop_name(&prop.key, prop.computed),
+    Node::ObjectProperty(prop) => !prop.shorthand && check_prop_name(&prop.key),
     _ => false,
   })
 }

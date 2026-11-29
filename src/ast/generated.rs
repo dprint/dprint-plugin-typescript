@@ -4612,6 +4612,9 @@ impl<'a> IntoNode<'a> for &'a PropertyKey<'a> {
   fn into_node(self) -> AstKind<'a> {
     match self {
       PropertyKey::StaticIdentifier(it) => it.into_node(),
+      PropertyKey::StaticStringLiteral(it) => it.into_node(),
+      PropertyKey::StaticNumericLiteral(it) => it.into_node(),
+      PropertyKey::StaticBigIntLiteral(it) => it.into_node(),
       PropertyKey::PrivateIdentifier(it) => it.into_node(),
       PropertyKey::BooleanLiteral(it) => it.into_node(),
       PropertyKey::NullLiteral(it) => it.into_node(),
