@@ -3,11 +3,6 @@ use super::*;
 /* expressions */
 
 pub(super) fn gen_array_expr<'a>(node: &'a ArrayExpression<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let prefer_hanging = match context.config.array_expression_prefer_hanging {
-    PreferHanging::Never => false,
-    PreferHanging::OnlySingleItem => node.elements.len() == 1,
-    PreferHanging::Always => true,
-  };
   gen_array_like_nodes(
     GenArrayLikeNodesOptions {
       node: node.into_node(),
@@ -21,13 +16,22 @@ pub(super) fn gen_array_expr<'a>(node: &'a ArrayExpression<'a>, context: &mut Co
           elem => Some(elem.into_node()),
         })
         .collect(),
-      prefer_hanging,
+      prefer_hanging: get_array_expr_prefer_hanging(node, context.config),
+      line_per_element: context.config.array_expression_line_per_element,
       prefer_single_line: context.config.array_expression_prefer_single_line,
       trailing_commas: context.config.array_expression_trailing_commas,
       space_around: context.config.array_expression_space_around,
     },
     context,
   )
+}
+
+pub(super) fn get_array_expr_prefer_hanging(node: &ArrayExpression, config: &Configuration) -> bool {
+  match config.array_expression_prefer_hanging {
+    PreferHanging::Never => false,
+    PreferHanging::OnlySingleItem => node.elements.len() == 1,
+    PreferHanging::Always => true,
+  }
 }
 
 pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, context: &mut Context<'a>) -> PrintItems<'a> {

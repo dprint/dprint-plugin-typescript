@@ -535,6 +535,10 @@ pub struct Configuration {
   pub file_indent_level: u32,
   pub max_blank_lines: u32,
   /* situational */
+  #[serde(rename = "arguments.linePerArgument")]
+  pub arguments_line_per_argument: bool,
+  #[serde(rename = "arrayExpression.linePerElement")]
+  pub array_expression_line_per_element: bool,
   #[serde(rename = "arrowFunction.useParentheses")]
   pub arrow_function_use_parentheses: UseParentheses,
   #[serde(rename = "binaryExpression.linePerExpression")]
@@ -559,12 +563,17 @@ pub struct Configuration {
   pub jsx_self_closing_element_bracket_position: SameOrNextLinePosition,
   #[serde(rename = "memberExpression.linePerExpression")]
   pub member_expression_line_per_expression: bool,
+  #[serde(rename = "parameters.linePerParameter")]
+  pub parameters_line_per_parameter: bool,
   #[serde(rename = "typeLiteral.separatorKind.singleLine")]
   pub type_literal_separator_kind_single_line: SemicolonOrComma,
   #[serde(rename = "typeLiteral.separatorKind.multiLine")]
   pub type_literal_separator_kind_multi_line: SemicolonOrComma,
   #[serde(rename = "taggedTemplate.formatEmbedded")]
   pub tagged_template_format_embedded: bool,
+  /// Whether a template whose embedded text fails to format is a formatting error.
+  #[serde(rename = "taggedTemplate.reportEmbeddedErrors")]
+  pub tagged_template_report_embedded_errors: bool,
   /// Map of a tagged template's tag to the file extension of the language its text is formatted as.
   #[serde(rename = "taggedTemplate.embeddedLanguages")]
   pub tagged_template_embedded_languages: BTreeMap<String, String>,

@@ -8,6 +8,9 @@ pub(super) struct GenArrayLikeNodesOptions<'a> {
   pub(super) range: SourceRange,
   pub(super) nodes: Vec<Option<Node<'a>>>,
   pub(super) prefer_hanging: bool,
+  /// Whether each element goes on its own line when multi-line instead of
+  /// maintaining the line breaks between the elements.
+  pub(super) line_per_element: bool,
   pub(super) prefer_single_line: bool,
   pub(super) space_around: bool,
   pub(super) trailing_commas: TrailingCommas,
@@ -26,9 +29,16 @@ pub(super) fn gen_array_like_nodes<'a>(opts: GenArrayLikeNodesOptions<'a>, conte
     TrailingCommas::Never
   };
   let prefer_hanging = opts.prefer_hanging;
+  // a hanging array that prefers being on a single line fills the lines instead
+  let maintain_line_breaks = !opts.line_per_element && !(prefer_hanging && prefer_single_line);
   let space_around = opts.space_around;
   let range = opts.range;
   let force_use_new_lines = get_array_like_force_use_new_lines(range, &nodes, prefer_single_line, context);
+  // when preferring a single line, a value that's moved to its own line for being too long keeps its line breaks
+  // the next time it's formatted (ex. the arguments in `[\n  call(\n    a,\n    b,\n  ),\n]`), so a multi-line value
+  // written on its own line stays there instead of going beside the brackets (ex. `[call(\n  a,\n  b,\n)]`)
+  let disallow_inline_multi_line_new_line_groups =
+    prefer_single_line && !force_use_new_lines && get_array_like_force_use_new_lines(range, &nodes, false, context);
   let mut items = PrintItems::new(context.arena);
   let first_member = nodes.first().map(|x| x.range());
 
@@ -46,9 +56,14 @@ pub(super) fn gen_array_like_nodes<'a>(opts: GenArrayLikeNodesOptions<'a>, conte
             space_at_end: space_around,
             separator: Signal::SpaceOrNewLine.into_print_items(context.arena),
           },
-          multi_line_options: ir_helpers::MultiLineOptions::surround_newlines_indented(),
+          multi_line_options: ir_helpers::MultiLineOptions {
+            maintain_line_breaks,
+            newline_after_value_made_multi_line: maintain_line_breaks,
+            ..ir_helpers::MultiLineOptions::surround_newlines_indented()
+          },
           force_possible_newline_at_start: false,
           node_sorter: None,
+          disallow_inline_multi_line_new_line_groups,
         },
         context,
       )
@@ -1045,6 +1060,13 @@ where
   let prefer_single_item_hanging = prefer_hanging_config == PreferHanging::OnlySingleItem && prefer_hanging;
   let prefer_single_line = prefer_single_item_hanging
     || (is_parameters && context.config.parameters_prefer_single_line || !is_parameters && context.config.arguments_prefer_single_line);
+  let line_per_value = if is_parameters {
+    context.config.parameters_line_per_parameter
+  } else {
+    context.config.arguments_line_per_argument
+  };
+  // hanging values that prefer being on a single line fill the lines instead
+  let maintain_line_breaks = !line_per_value && !(prefer_hanging && prefer_single_line);
   let force_use_new_lines = get_use_new_lines_for_nodes_with_preceeding_token("(", &nodes, prefer_single_line, context);
   let range = opts.range;
   let custom_close_paren = opts.custom_close_paren;
@@ -1120,10 +1142,15 @@ where
             multi_line_options: if prefer_single_item_hanging {
               MultiLineOptions::maintain_line_breaks()
             } else {
-              MultiLineOptions::surround_newlines_indented()
+              MultiLineOptions {
+                maintain_line_breaks,
+                newline_after_value_made_multi_line: maintain_line_breaks,
+                ..MultiLineOptions::surround_newlines_indented()
+              }
             },
             force_possible_newline_at_start: is_parameters,
             node_sorter: None,
+            disallow_inline_multi_line_new_line_groups: false,
           },
           context,
         ));
@@ -1337,6 +1364,10 @@ pub(super) struct GenSeparatedValuesParams<'a> {
   pub(super) multi_line_options: ir_helpers::MultiLineOptions<'a>,
   pub(super) force_possible_newline_at_start: bool,
   pub(super) node_sorter: Option<NodeSorter>,
+  /// Whether the values that move to their own line when they're too long (the ones in a
+  /// new line group) aren't allowed to be inline multi-line, which makes the list multi-line
+  /// when one of them is (ex. `[\n  call(\n    a,\n  ),\n]` instead of `[call(\n  a,\n)]`).
+  pub(super) disallow_inline_multi_line_new_line_groups: bool,
 }
 
 /// How to handle the blank lines between the values of a list.
@@ -1406,6 +1437,9 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
     ListBlankLines::Force => 1,
   };
   let node_sorter = opts.node_sorter;
+  let maintain_line_breaks = opts.multi_line_options.maintain_line_breaks;
+  let disallow_inline_multi_line_new_line_groups = opts.disallow_inline_multi_line_new_line_groups;
+  let is_hanging = opts.prefer_hanging && !opts.force_use_new_lines;
 
   // would need to make this take into account the new position of the nodes
   #[cfg(debug_assertions)]
@@ -1439,12 +1473,31 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
         } else {
           (false, false)
         };
+        // a comment on the lines before a value stays on its own lines, so the value isn't kept
+        // beside the previous one (ex. the jsdoc of a function that's an argument)
+        let is_after_own_line_comment = allow_inline_multi_line && has_own_line_comment_before(&value, context);
+        let allow_inline_multi_line = allow_inline_multi_line && !is_after_own_line_comment;
         let lines_span = match blank_lines {
-          ListBlankLines::Remove => None,
-          ListBlankLines::Maintain => value.as_node().map(|x| ir_helpers::LinesSpan {
-            start_line: x.start_line_with_comments(context),
-            end_line: x.end_line_with_comments(context),
-          }),
+          ListBlankLines::Remove if !maintain_line_breaks => None,
+          // the line breaks are maintained based on the lines span even when the blank lines aren't
+          ListBlankLines::Remove | ListBlankLines::Maintain => match &value {
+            NodeOrSeparator::Node(node) => Some(ir_helpers::LinesSpan {
+              start_line: node.start_line_with_comments(context),
+              end_line: if maintain_line_breaks && is_comma_on_later_line(*node, context) {
+                // maintain the line break before a comma at the start of a line
+                node.end_line_fast(context.program)
+              } else {
+                node.end_line_with_comments(context)
+              },
+            }),
+            // a separator in place of a value (ex. the hole in `[a, , b]`) only has a
+            // span when it's necessary for maintaining the line breaks beside it
+            NodeOrSeparator::Separator(token) if maintain_line_breaks => Some(ir_helpers::LinesSpan {
+              start_line: token.range().start_line_with_comments(context),
+              end_line: get_end_line_with_trailing_comments(token.end(), context.program),
+            }),
+            NodeOrSeparator::Separator(_) => None,
+          },
           // a span that's one blank line after the previous value's, unless the blank line
           // was already added before the comments after the previous value's comma
           ListBlankLines::Force => value.as_node().map(|node| {
@@ -1511,12 +1564,35 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
           _ => true,
         };
 
+        let items = if use_new_line_group {
+          ir_helpers::new_line_group(items)
+        } else if maintain_line_breaks {
+          // when multi-line, the value goes on the next line when it doesn't fit on
+          // the rest of the line instead of breaking within (ex. `[1, 2], [3, 4]`)
+          let items = items.into_rc_path();
+          if_true_or(
+            "newLineGroupIfMultiLine",
+            is_multi_line_or_hanging,
+            ir_helpers::new_line_group(items.into_print_items(context.arena)),
+            items.into_print_items(context.arena),
+          )
+          .into_print_items(context.arena)
+        } else {
+          items
+        };
+        // a value that's allowed to be inline multi-line is still pulled up beside the previous value (ex. a function)
+        let items = if is_hanging && i > 0 && use_new_line_group && !allow_inline_multi_line && is_value_on_new_line(&value, context) {
+          gen_multi_line_hanging_value_on_new_line(items, context)
+        } else {
+          items
+        };
+
         generated_nodes.push(ir_helpers::GeneratedValue {
-          items: if use_new_line_group { ir_helpers::new_line_group(items) } else { items },
+          items,
           lines_span,
-          allow_inline_multi_line,
+          allow_inline_multi_line: allow_inline_multi_line && !(use_new_line_group && disallow_inline_multi_line_new_line_groups),
           allow_inline_single_line,
-          is_known_multi_line: false,
+          is_known_multi_line: is_after_own_line_comment,
         });
       }
 
@@ -1552,6 +1628,34 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
     }
   }
 
+  /// Gets if the value has a comment before it that starts on a later line than the previous
+  /// token and isn't beside the value (ex. a comment on its own line after the previous value's comma).
+  fn has_own_line_comment_before<'a>(value: &NodeOrSeparator<'a>, context: &Context<'a>) -> bool {
+    let program = context.program;
+    let Some(previous_token) = context.token_finder.get_previous_token(value) else {
+      return false;
+    };
+    let previous_token_end_line = previous_token.end_line_fast(program);
+    let value_start_line = value.start_line_fast(program);
+    value.leading_comments_fast(program).any(|comment| {
+      let comment_start_line = comment.start_line_fast(program);
+      let comment_end_line = comment.end_line_fast(program);
+      match comment.kind {
+        CommentKind::Line => comment_start_line > previous_token_end_line,
+        // a multi-line jsdoc that starts beside the previous token is moved to the lines before the value
+        CommentKind::Block => comment_end_line < value_start_line && (comment_start_line > previous_token_end_line || is_multi_line_js_doc(comment, program)),
+      }
+    })
+  }
+
+  /// Gets if the comma after the node starts on a later line than the node ends on.
+  fn is_comma_on_later_line<'a>(node: Node<'a>, context: &mut Context<'a>) -> bool {
+    context
+      .token_finder
+      .get_next_token_if_comma(&node)
+      .is_some_and(|comma| comma.start_line_fast(context.program) > node.end_line_fast(context.program))
+  }
+
   /// Gets if each value isn't allowed to be inline multi-line because it has a value beside it of
   /// the same kind, so the container breaks instead (ex. `[{ a }, { b }]` instead of expanding the
   /// last object). When every value with a same-kind neighbor is already multi-line because of how
@@ -1573,13 +1677,51 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
 
   /// Gets if the first value starts on a later line than the token before it (ex. the open bracket).
   fn is_first_value_on_new_line<'a>(nodes: &[NodeOrSeparator<'a>], context: &Context<'a>) -> bool {
-    let Some(first_value) = nodes.first() else {
-      return false;
-    };
-    match context.token_finder.get_previous_token(first_value) {
-      Some(previous_token) => node_helpers::get_use_new_lines_for_nodes(&previous_token.range(), first_value, context.program),
+    nodes.first().is_some_and(|first_value| is_value_on_new_line(first_value, context))
+  }
+
+  /// Gets if the value starts on a later line than the token before it (ex. the previous value's comma).
+  fn is_value_on_new_line<'a>(value: &NodeOrSeparator<'a>, context: &Context<'a>) -> bool {
+    match context.token_finder.get_previous_token(value) {
+      Some(previous_token) => node_helpers::get_use_new_lines_for_nodes(&previous_token.range(), value, context.program),
       None => false,
     }
+  }
+
+  /// Keeps a value of a hanging list on the line after the previous value when it's multi-line.
+  ///
+  /// A value that doesn't fit on the previous value's line is moved to the next line before it's
+  /// broken up. Its line breaks are then kept when formatting again (ex. the ones between the
+  /// operands of a binary expression), so what's left on its first line may fit on the previous
+  /// value's line, but it stays where it is.
+  fn gen_multi_line_hanging_value_on_new_line<'a>(value_items: PrintItems<'a>, context: &Context<'a>) -> PrintItems<'a> {
+    let end_ln = LineNumber::new("hangingValueEnd");
+    let value_items = {
+      let mut items = value_items;
+      items.push_info(end_ln);
+      items
+    }
+    .into_rc_path();
+    let mut items = gen_line_numbers_region_start(context.arena, &[end_ln]);
+    items.push_condition(if_true_or(
+      "newLineIfMultiLineHangingValue",
+      context.arena.alloc_resolver(move |condition_context| {
+        // it was already moved to the next line when it didn't fit
+        if condition_context.writer_info.is_start_of_line() {
+          return Some(false);
+        }
+        let end_ln = condition_context.resolved_line_number(end_ln)?;
+        Some(end_ln > condition_context.writer_info.line_number)
+      }),
+      {
+        let mut items = PrintItems::new(context.arena);
+        items.push_signal(Signal::NewLine);
+        items.extend(with_indent(value_items.into_print_items(context.arena)));
+        items
+      },
+      value_items.into_print_items(context.arena),
+    ));
+    items
   }
 
   /// Gets if each value has a value beside it of the same kind.
@@ -1864,6 +2006,9 @@ pub(super) struct GenNodeInParensOptions {
   pub(super) prefer_hanging: bool,
   pub(super) allow_open_paren_trailing_comments: bool,
   pub(super) single_line_space_around: bool,
+  /// The line the last value within the parens starts on, when the parens should stay beside
+  /// that value when it's the only thing that spans multiple lines (ex. the array in `for (const a of [1, 2]) {}`).
+  pub(super) inline_multi_line_last_value_start_ln: Option<LineNumber>,
 }
 
 pub(super) fn gen_node_in_parens<'a>(
@@ -1882,6 +2027,8 @@ pub(super) fn gen_node_in_parens<'a>(
         surround_with_new_lines(with_indent(generated_node))
       } else if opts.prefer_hanging {
         generated_node
+      } else if let Some(last_value_start_ln) = opts.inline_multi_line_last_value_start_ln {
+        surround_with_newlines_indented_if_multi_line_before_last_value(generated_node, last_value_start_ln, context)
       } else {
         ir_helpers::surround_with_newlines_indented_if_multi_line(generated_node, context.config.indent_width)
       }
@@ -1911,6 +2058,133 @@ pub(super) fn gen_node_in_parens<'a>(
 
     has_any_node_comment_on_different_line(&[inner_range], context)
   }
+}
+
+/// Surrounds the items with newlines and indentation when they're on multiple lines, except when
+/// they don't fit on a single line that way either and are only on multiple lines because of a
+/// last value that ends at the indentation the items start at.
+///
+/// ```ts
+/// for (const value of [
+///   1,
+///   2,
+/// ]) {
+/// }
+/// ```
+pub(super) fn surround_with_newlines_indented_if_multi_line_before_last_value<'a>(
+  inner_items: PrintItems<'a>,
+  last_value_start_ln: LineNumber,
+  context: &mut Context<'a>,
+) -> PrintItems<'a> {
+  /// What was found out about the layouts at a position, which is remembered because
+  /// only one of them is printed at a time.
+  #[derive(Clone, Copy, Default)]
+  struct LayoutState {
+    position: (u32, u32),
+    /// Whether the items don't fit beside the last value.
+    is_beside_last_value_invalid: bool,
+    /// Whether the items are on multiple lines when surrounded with newlines.
+    is_multi_line_when_surrounded: bool,
+  }
+
+  let arena = context.arena;
+  let indent_width = context.config.indent_width;
+  let start_ln = LineNumber::new("surroundStart");
+  let start_lsil = LineStartIndentLevel::new("surroundStart");
+  let inner_start_ln = LineNumber::new("surroundInnerStart");
+  let inner_start_lsil = LineStartIndentLevel::new("surroundInnerStart");
+  let end_ln = LineNumber::new("surroundEnd");
+  let end_lsil = LineStartIndentLevel::new("surroundEnd");
+  let inner_items = {
+    let mut items = PrintItems::new(arena);
+    items.push_info(inner_start_ln);
+    items.push_info(inner_start_lsil);
+    items.extend(inner_items);
+    items.push_info(end_ln);
+    items.push_info(end_lsil);
+    items.into_rc_path()
+  };
+  let state: &'a Cell<LayoutState> = arena.bump().alloc(Cell::new(LayoutState::default()));
+  let mut items = PrintItems::new(arena);
+
+  let region = ir_helpers::InfoRegion::new(arena);
+  region.add(inner_start_ln);
+  region.add(inner_start_lsil);
+  region.add(last_value_start_ln);
+  region.add(end_ln);
+  region.add(end_lsil);
+  items.push_info(start_ln);
+  items.push_info(start_lsil);
+  items.extend(region.gen_start(arena));
+  let mut condition = Condition::new(
+    "newlineIfMultiLineBeforeLastValue",
+    ConditionProperties {
+      true_path: Some(surround_with_new_lines(with_indent(inner_items.into_print_items(arena)))),
+      false_path: Some({
+        let mut items = PrintItems::new(arena);
+        items.push_condition(conditions::if_above_width(indent_width, Signal::PossibleNewLine.into_print_items(arena)));
+        items.extend(inner_items.into_print_items(arena));
+        items
+      }),
+      condition: arena.alloc_resolver(move |context| {
+        // what's remembered is for the items at this position
+        let position = (context.writer_info.line_number, context.writer_info.column_number);
+        let mut layout_state = state.get();
+        if layout_state.position != position {
+          layout_state = LayoutState {
+            position,
+            ..Default::default()
+          };
+          state.set(layout_state);
+        }
+
+        let start_line = context.resolved_line_number(start_ln)?;
+        let start_indent_level = context.resolved_line_start_indent_level(start_lsil)?;
+        let inner_start_line = context.resolved_line_number(inner_start_ln)?;
+        let inner_start_indent_level = context.resolved_line_start_indent_level(inner_start_lsil)?;
+        let last_value_start_line = context.resolved_line_number(last_value_start_ln)?;
+        let end_line = context.resolved_line_number(end_ln)?;
+        let end_indent_level = context.resolved_line_start_indent_level(end_lsil)?;
+
+        // the infos are from the layout that was last printed, which is worked out from
+        // them so this gives the same answer when it's asked again before printing
+        if inner_start_line == start_line {
+          // beside the last value
+          if end_line == start_line {
+            return Some(false);
+          }
+          // the last value's last line is indented when it's not only a closing token (ex. a member expression that's too long)
+          if last_value_start_line > start_line || end_indent_level > start_indent_level {
+            layout_state.is_beside_last_value_invalid = true;
+            state.set(layout_state);
+            return Some(true);
+          }
+          // surrounded with newlines when that makes the items fit on a single line
+          Some(!layout_state.is_multi_line_when_surrounded)
+        } else if inner_start_indent_level > start_indent_level {
+          // surrounded with newlines
+          if end_line == inner_start_line {
+            return Some(true);
+          }
+          layout_state.is_multi_line_when_surrounded = true;
+          state.set(layout_state);
+          Some(layout_state.is_beside_last_value_invalid)
+        } else {
+          // the items were moved to the next line for being too long
+          layout_state.is_beside_last_value_invalid = true;
+          state.set(layout_state);
+          Some(true)
+        }
+      }),
+    },
+  );
+  let condition_reevaluation = condition.create_reevaluation();
+  condition.set_unknown_same_as_false();
+  items.push_condition(condition);
+  items.extend(region.gen_end(arena));
+  items.push_reevaluation(condition_reevaluation);
+
+  items
 }
 
 pub(super) fn get_paren_range<'a>(inner_range: &SourceRange, context: &mut Context<'a>) -> Option<SourceRange> {
@@ -1970,6 +2244,7 @@ pub(super) fn gen_extends_or_implements<'a>(opts: GenExtendsOrImplementsOptions<
         multi_line_options: ir_helpers::MultiLineOptions::new_line_start(),
         force_possible_newline_at_start: false,
         node_sorter: None,
+        disallow_inline_multi_line_new_line_groups: false,
       },
       context,
     ));
@@ -2050,6 +2325,7 @@ pub(super) fn gen_object_like_node<'a>(opts: GenObjectLikeNodeOptions<'a>, conte
             multi_line_options: ir_helpers::MultiLineOptions::surround_newlines_indented(),
             force_possible_newline_at_start: false,
             node_sorter: opts.node_sorter,
+            disallow_inline_multi_line_new_line_groups: false,
           },
           context,
         )

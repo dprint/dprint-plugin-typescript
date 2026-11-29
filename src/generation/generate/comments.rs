@@ -583,8 +583,26 @@ pub(super) fn get_trailing_comments_same_line<'a>(
     if next_token_pos_line_start == node_end_line {
       return trailing_comments_on_same_line.into_iter().filter(|c| c.start() < comma_end).collect::<Vec<_>>();
     }
+    // a jsdoc after the comma that spans multiple lines documents the value that follows it,
+    // so it and the comments after it belong to that value instead
+    let is_before_close_token = comma_end
+      .next_token_fast(context.program)
+      .is_some_and(|token| matches!(token.kind, TokenKind::RParen | TokenKind::RCurly | TokenKind::RBrack));
+    if !is_before_close_token {
+      let first_js_doc_index = trailing_comments_on_same_line
+        .iter()
+        .position(|c| c.start() >= comma_end && is_multi_line_js_doc(c, context.program));
+      if let Some(index) = first_js_doc_index {
+        return trailing_comments_on_same_line.into_iter().take(index).collect();
+      }
+    }
   }
   trailing_comments_on_same_line
+}
+
+/// Gets if the comment is a jsdoc that spans multiple lines.
+pub(super) fn is_multi_line_js_doc(comment: &Comment, program: ProgramInfo) -> bool {
+  comment.kind == CommentKind::Block && comment.text.starts_with('*') && comment.end_line_fast(program) > comment.start_line_fast(program)
 }
 
 /// Gets the trailing comments on the lines after the node that are before the comma

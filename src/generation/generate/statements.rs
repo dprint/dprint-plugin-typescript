@@ -467,6 +467,7 @@ pub(super) fn gen_array_pat<'a>(node: &'a ArrayPattern<'a>, context: &mut Contex
         .chain(node.rest.iter().map(|rest| Some(rest.into_node())))
         .collect(),
       prefer_hanging: context.config.array_pattern_prefer_hanging,
+      line_per_element: true,
       prefer_single_line: context.config.array_pattern_prefer_single_line,
       trailing_commas: context.config.array_pattern_trailing_commas,
       space_around: context.config.array_pattern_space_around,
@@ -549,6 +550,7 @@ pub(super) fn gen_array_assignment_target<'a>(node: &'a ArrayAssignmentTarget<'a
         .chain(node.rest.iter().map(|rest| Some(rest.into_node())))
         .collect(),
       prefer_hanging: context.config.array_pattern_prefer_hanging,
+      line_per_element: true,
       prefer_single_line: context.config.array_pattern_prefer_single_line,
       trailing_commas: context.config.array_pattern_trailing_commas,
       space_around: context.config.array_pattern_space_around,
@@ -996,6 +998,7 @@ pub(super) fn gen_do_while_stmt<'a>(node: &'a DoWhileStatement<'a>, context: &mu
       prefer_hanging: context.config.do_while_statement_prefer_hanging,
       allow_open_paren_trailing_comments: false,
       single_line_space_around: context.config.do_while_statement_space_around,
+      inline_multi_line_last_value_start_ln: None,
     },
     context,
   ));
@@ -1175,46 +1178,20 @@ pub(super) fn gen_for_stmt<'a>(node: &'a ForStatement<'a>, context: &mut Context
   let start_header_ln = LineNumber::new("startHeader");
   let start_header_lsil = LineStartIndentLevel::new("startHeader");
   let end_header_ln = LineNumber::new("endHeader");
-  let first_inner_node = {
-    if let Some(init) = &node.init {
-      init.range()
-    } else {
-      node
-        .tokens_fast(context.program)
-        .iter()
-        .find(|t| t.kind == TokenKind::Semicolon)
-        .expect("Expected to find a semi-colon in for stmt.")
-        .range()
-    }
-  };
-  let last_inner_node = {
-    if let Some(update) = &node.update {
-      update.range()
-    } else if let Some(test) = &node.test {
-      context
-        .token_finder
-        .get_first_semi_colon_after(&test.range())
-        .expect("Expected to find second semi-colon in for stmt.")
-        .range()
-    } else if let Some(init) = &node.init {
-      let first_semi_colon = context
-        .token_finder
-        .get_first_semi_colon_after(init)
-        .expect("Expected to find a semi-colon in for stmt.");
-      context
-        .token_finder
-        .get_first_semi_colon_after(&first_semi_colon.range())
-        .expect("Expected to find second semi-colon in for stmt.")
-        .range()
-    } else {
-      context
-        .token_finder
-        .get_first_semi_colon_after(&first_inner_node)
-        .expect("Expected to find second semi-colon in for stmt.")
-        .range()
-    }
-  };
-  let force_use_new_lines = get_use_new_lines(&first_inner_node, context);
+  let first_semi_colon = match &node.init {
+    Some(init) => context.token_finder.get_first_semi_colon_after(init),
+    None => node.tokens_fast(context.program).iter().find(|t| t.kind == TokenKind::Semicolon),
+  }
+  .expect("Expected to find a semi-colon in for stmt.");
+  let second_semi_colon = match &node.test {
+    Some(test) => context.token_finder.get_first_semi_colon_after(&test.range()),
+    None => context.token_finder.get_first_semi_colon_after(&first_semi_colon.range()),
+  }
+  .expect("Expected to find second semi-colon in for stmt.");
+  let first_inner_node = node.init.as_ref().map(|init| init.range()).unwrap_or(first_semi_colon.range());
+  let last_inner_node = node.update.as_ref().map(|update| update.range()).unwrap_or(second_semi_colon.range());
+  let inner_range = SourceRange::new(first_inner_node.start(), last_inner_node.end());
+  let force_use_new_lines = get_use_new_lines(&first_inner_node, &inner_range, context);
   let mut items = PrintItems::new(context.arena);
   items.push_info(start_header_ln);
   items.push_info(start_header_lsil);
@@ -1238,14 +1215,24 @@ pub(super) fn gen_for_stmt<'a>(node: &'a ForStatement<'a>, context: &mut Context
   } else {
     Signal::PossibleNewLine
   };
+  // the comments in an empty clause have no node to be generated with (ex. `for (let i = 5; 0 <= --i; /* empty */) {}`)
   let generated_init = ir_helpers::new_line_group({
     let mut items = PrintItems::new(context.arena);
-    if let Some(init) = &node.init {
-      items.extend(gen_node(init.into_node(), context));
+    match &node.init {
+      Some(init) => items.extend(gen_node(init.into_node(), context)),
+      None => items.extend(gen_empty_clause_comments(first_semi_colon, context)),
     }
     items.push_sc(sc!(";"));
     if node.test.is_none() {
+      let comments = gen_empty_clause_comments(second_semi_colon, context);
+      if !comments.is_empty() {
+        items.push_space();
+        items.extend(comments);
+      }
       items.push_sc(sc!(";"));
+      if node.update.is_none() {
+        items.extend(gen_trailing_comments(&second_semi_colon.range(), context));
+      }
     }
     items
   });
@@ -1254,6 +1241,9 @@ pub(super) fn gen_for_stmt<'a>(node: &'a ForStatement<'a>, context: &mut Context
       let mut items = PrintItems::new(context.arena);
       items.extend(gen_node(test.into_node(), context));
       items.push_sc(sc!(";"));
+      if node.update.is_none() {
+        items.extend(gen_trailing_comments(&second_semi_colon.range(), context));
+      }
       items
     })
   });
@@ -1290,10 +1280,11 @@ pub(super) fn gen_for_stmt<'a>(node: &'a ForStatement<'a>, context: &mut Context
       .items
     },
     GenNodeInParensOptions {
-      inner_range: SourceRange::new(first_inner_node.start(), last_inner_node.end()),
+      inner_range,
       prefer_hanging: context.config.for_statement_prefer_hanging,
       allow_open_paren_trailing_comments: false,
       single_line_space_around: context.config.for_statement_space_around,
+      inline_multi_line_last_value_start_ln: None,
     },
     context,
   ));
@@ -1319,17 +1310,27 @@ pub(super) fn gen_for_stmt<'a>(node: &'a ForStatement<'a>, context: &mut Context
 
   return items;
 
-  fn get_use_new_lines<'a>(node: &SourceRange, context: &mut Context<'a>) -> bool {
+  /// Generates the comments before the semi-colon of an empty clause that are on the same line as it.
+  fn gen_empty_clause_comments<'a>(semi_colon: &TokenAndSpan, context: &mut Context<'a>) -> PrintItems<'a> {
+    let mut comments = get_leading_comments_on_same_line(&semi_colon.range(), context);
+    // the comments after an open paren aren't always in the order they appear in
+    comments.sort_by_key(|c| c.start());
+    gen_comments_same_line(comments, context)
+  }
+
+  fn get_use_new_lines<'a>(first_inner_node: &SourceRange, inner_range: &SourceRange, context: &mut Context<'a>) -> bool {
     if context.config.for_statement_prefer_single_line {
       return false;
     }
 
-    let open_paren_token = context.token_finder.get_previous_token_if_open_paren(node);
-    if let Some(open_paren_token) = open_paren_token {
-      node_helpers::get_use_new_lines_for_nodes(&open_paren_token.range(), node, context.program)
-    } else {
-      false
+    let open_paren_token = context.token_finder.get_previous_token_if_open_paren(first_inner_node);
+    if open_paren_token.is_some_and(|token| node_helpers::get_use_new_lines_for_nodes(&token.range(), first_inner_node, context.program)) {
+      return true;
     }
+
+    // these comments move the clauses to the line after the open paren, which is
+    // where they would be when formatting again
+    has_any_node_comment_on_different_line(&[*inner_range], context)
   }
 }
 
@@ -1346,6 +1347,7 @@ pub(super) fn gen_for_in_stmt<'a>(node: &'a ForInStatement<'a>, context: &mut Co
   if use_space_after_keyword(context.config.for_in_statement_space_after_for_keyword, open_paren_token, context) {
     items.push_space();
   }
+  let right_start_ln = allows_inline_multi_line((&node.right).into_node(), context, false).then(|| LineNumber::new("rightStart"));
   items.extend(gen_node_in_parens(
     |context| {
       let mut items = PrintItems::new(context.arena);
@@ -1354,6 +1356,9 @@ pub(super) fn gen_for_in_stmt<'a>(node: &'a ForInStatement<'a>, context: &mut Co
       items.push_condition(conditions::indent_if_start_of_line({
         let mut items = PrintItems::new(context.arena);
         items.push_sc(sc!("in "));
+        if let Some(right_start_ln) = right_start_ln {
+          items.push_info(right_start_ln);
+        }
         items.extend(gen_node((&node.right).into_node(), context));
         items
       }));
@@ -1364,6 +1369,7 @@ pub(super) fn gen_for_in_stmt<'a>(node: &'a ForInStatement<'a>, context: &mut Co
       prefer_hanging: context.config.for_in_statement_prefer_hanging,
       allow_open_paren_trailing_comments: false,
       single_line_space_around: context.config.for_in_statement_space_around,
+      inline_multi_line_last_value_start_ln: right_start_ln,
     },
     context,
   ));
@@ -1414,6 +1420,7 @@ pub(super) fn gen_for_of_stmt<'a>(node: &'a ForOfStatement<'a>, context: &mut Co
   if use_space_after_keyword(context.config.for_of_statement_space_after_for_keyword, open_paren_token, context) {
     items.push_space();
   }
+  let right_start_ln = allows_inline_multi_line((&node.right).into_node(), context, false).then(|| LineNumber::new("rightStart"));
   items.extend(gen_node_in_parens(
     |context| {
       let mut items = PrintItems::new(context.arena);
@@ -1422,6 +1429,9 @@ pub(super) fn gen_for_of_stmt<'a>(node: &'a ForOfStatement<'a>, context: &mut Co
       items.push_condition(conditions::indent_if_start_of_line({
         let mut items = PrintItems::new(context.arena);
         items.push_sc(sc!("of "));
+        if let Some(right_start_ln) = right_start_ln {
+          items.push_info(right_start_ln);
+        }
         items.extend(gen_node((&node.right).into_node(), context));
         items
       }));
@@ -1432,6 +1442,7 @@ pub(super) fn gen_for_of_stmt<'a>(node: &'a ForOfStatement<'a>, context: &mut Co
       prefer_hanging: context.config.for_of_statement_prefer_hanging,
       allow_open_paren_trailing_comments: false,
       single_line_space_around: context.config.for_of_statement_space_around,
+      inline_multi_line_last_value_start_ln: right_start_ln,
     },
     context,
   ));
@@ -1486,6 +1497,7 @@ pub(super) fn gen_if_stmt<'a>(node: &'a IfStatement<'a>, context: &mut Context<'
             prefer_hanging: context.config.if_statement_prefer_hanging,
             allow_open_paren_trailing_comments: false,
             single_line_space_around: context.config.if_statement_space_around,
+            inline_multi_line_last_value_start_ln: None,
           },
           context,
         ));
@@ -1679,6 +1691,7 @@ pub(super) fn gen_switch_stmt<'a>(node: &'a SwitchStatement<'a>, context: &mut C
       prefer_hanging: context.config.switch_statement_prefer_hanging,
       allow_open_paren_trailing_comments: false,
       single_line_space_around: context.config.switch_statement_space_around,
+      inline_multi_line_last_value_start_ln: None,
     },
     context,
   ));
@@ -1973,6 +1986,7 @@ pub(super) fn gen_var_declarators<'a>(parent: Node<'a>, decls: &'a [VariableDecl
         multi_line_options: ir_helpers::MultiLineOptions::same_line_start_hanging_indent(),
         force_possible_newline_at_start: false,
         node_sorter: None,
+        disallow_inline_multi_line_new_line_groups: false,
       },
       context,
     )
@@ -2041,6 +2055,7 @@ pub(super) fn gen_while_stmt<'a>(node: &'a WhileStatement<'a>, context: &mut Con
       prefer_hanging: context.config.while_statement_prefer_hanging,
       allow_open_paren_trailing_comments: false,
       single_line_space_around: context.config.while_statement_space_around,
+      inline_multi_line_last_value_start_ln: None,
     },
     context,
   ));
@@ -2084,6 +2099,7 @@ pub(super) fn gen_with_stmt<'a>(node: &'a WithStatement<'a>, context: &mut Conte
       prefer_hanging: context.config.with_statement_prefer_hanging,
       allow_open_paren_trailing_comments: false,
       single_line_space_around: context.config.with_statement_space_around,
+      inline_multi_line_last_value_start_ln: None,
     },
     context,
   ));

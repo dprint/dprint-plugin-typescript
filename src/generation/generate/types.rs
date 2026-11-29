@@ -704,6 +704,7 @@ pub(super) fn gen_parenthesized_type_inner<'a>(node: &'a TSParenthesizedType<'a>
       prefer_hanging: true,
       allow_open_paren_trailing_comments: true,
       single_line_space_around: false,
+      inline_multi_line_last_value_start_ln: None,
     },
     context,
   ))
@@ -768,6 +769,7 @@ pub(super) fn gen_tuple_type<'a>(node: &'a TSTupleType<'a>, context: &mut Contex
       range: node.range(),
       nodes: node.element_types.iter().map(|x| Some(x.into_node())).collect(),
       prefer_hanging,
+      line_per_element: true,
       prefer_single_line: context.config.tuple_type_prefer_single_line,
       trailing_commas: context.config.tuple_type_trailing_commas,
       space_around: context.config.tuple_type_space_around,
@@ -855,6 +857,7 @@ pub(super) fn gen_type_parameters<'a>(node: TypeParamNode<'a>, context: &mut Con
       multi_line_options: ir_helpers::MultiLineOptions::surround_newlines_indented(),
       force_possible_newline_at_start: false,
       node_sorter: None,
+      disallow_inline_multi_line_new_line_groups: false,
     },
     context,
   ));
@@ -985,6 +988,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
 
   let indent_width = context.config.indent_width;
   let arena = context.arena;
+  let max_blank_lines = context.config.max_blank_lines;
   let prefer_hanging = context.config.union_and_intersection_type_prefer_hanging;
   let operator_position = context.config.union_and_intersection_type_operator_position;
   let is_parent_union_or_intersection = matches!(
@@ -1041,6 +1045,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
       };
 
       let mut generated_nodes = BumpVec::with_capacity_in(types_count, context.arena.bump());
+      let mut previous_end_line = None;
       for (i, type_node) in node.types.iter().enumerate() {
         let (allow_inline_multi_line, allow_inline_single_line) = {
           let is_last_value = i + 1 == types_count; // allow the last type to be single line
@@ -1049,6 +1054,8 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
         // the comments on the same line as a separator at the end of the previous line are
         // generated with it, so only the ones on other lines are generated here for it
         let separator_token = context.token_finder.get_previous_token_if_operator(&type_node.range(), separator.text);
+        let lines_span = get_lines_span(type_node, separator_token, previous_end_line, context);
+        previous_end_line = Some(lines_span.end_line);
         let start_lc = LineAndColumn::new("start");
         let after_separator_ln = LineNumber::new("afterSeparator");
         let mut items = PrintItems::new(context.arena);
@@ -1058,6 +1065,16 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
         }
 
         let emit_leading_separator = i > 0 && matches!(pair_positions[i], OperatorPosition::NextLine);
+        if emit_leading_separator && let Some(separator_token) = separator_token {
+          // the comments on the lines after a separator at the end of the previous line stay
+          // on their own lines instead of going after the separator (ex. `A |\n// comment\nB`)
+          for comment in get_own_line_comments_after_separator(separator_token, type_node, context) {
+            if let Some(generated_comment) = gen_comment(comment, context) {
+              items.extend(generated_comment);
+              items.push_signal(Signal::NewLine);
+            }
+          }
+        }
         if i == 0 && !is_parent_union_or_intersection && leading_first_when_multi_line {
           items.push_condition(if_true("separatorIfMultiLine", is_multi_line_or_hanging, {
             // todo: .into() implementation for StringContainer
@@ -1104,11 +1121,21 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
           if let Some(next_separator_token) = next_separator_token {
             items.extend(gen_trailing_comments_same_line(&next_separator_token.range(), context));
           }
+        } else if i + 1 < types_count {
+          // the comments after a separator at the end of this line stay on this line when
+          // the separator moves to the start of the next line (ex. `A | // comment\nB`)
+          let next_type = &node.types[i + 1];
+          let next_separator_token = context.token_finder.get_previous_token_if_operator(&next_type.range(), separator.text);
+          if let Some(next_separator_token) = next_separator_token
+            && next_separator_token.start_line_fast(context.program) < next_type.start_line_fast(context.program)
+          {
+            items.extend(gen_trailing_comments_same_line(&next_separator_token.range(), context));
+          }
         }
 
         generated_nodes.push(ir_helpers::GeneratedValue {
           items,
-          lines_span: None,
+          lines_span: Some(lines_span),
           allow_inline_multi_line,
           allow_inline_single_line,
           is_known_multi_line: false,
@@ -1120,7 +1147,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
     ir_helpers::GenSeparatedValuesOptions {
       prefer_hanging,
       force_use_new_lines,
-      max_blank_lines: 0,
+      max_blank_lines,
       indent_width,
       single_line_options: ir_helpers::SingleLineOptions::separated_same_line(Signal::SpaceOrNewLine.into_print_items(arena)),
       multi_line_options,
@@ -1132,6 +1159,69 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
 
   return items;
 
+  /// Gets if a comment between the types is followed by a newline (a line comment or a block
+  /// comment on its own lines), in which case the types can't be on a single line.
+  fn has_comment_on_different_line<'a>(node: &UnionOrIntersectionType<'a>, context: &mut Context<'a>) -> bool {
+    let separator_text = if node.is_union { "|" } else { "&" };
+    return node.types.iter().skip(1).any(|type_node| {
+      has_own_line_comment_before(&type_node.range(), context)
+        || context
+          .token_finder
+          .get_previous_token_if_operator(&type_node.range(), separator_text)
+          .is_some_and(|separator_token| has_own_line_comment_before(&separator_token.range(), context))
+    });
+
+    fn has_own_line_comment_before<'a>(range: &SourceRange, context: &Context<'a>) -> bool {
+      let program = context.program;
+      let previous_end_line = context.token_finder.get_previous_token(range).map(|token| token.end_line_fast(program));
+      let start_line = range.start_line_fast(program);
+      range.leading_comments_fast(program).any(|comment| {
+        comment.kind == CommentKind::Line
+          || previous_end_line.is_some_and(|line| comment.start_line_fast(program) > line) && comment.end_line_fast(program) < start_line
+      })
+    }
+  }
+
+  /// Gets the comments between a separator and the type after it that are on the lines
+  /// between the two.
+  fn get_own_line_comments_after_separator<'a>(separator_token: &TokenAndSpan, type_node: &TSType<'a>, context: &Context<'a>) -> Vec<&'a Comment<'a>> {
+    let program = context.program;
+    let separator_line = separator_token.end_line_fast(program);
+    let type_start_line = type_node.start_line_fast(program);
+    // the comments on the separator's line are generated with the previous type and
+    // the block comments beside the type are generated with it
+    let mut comments = type_node
+      .leading_comments_fast(program)
+      .filter(|comment| {
+        comment.start_line_fast(program) > separator_line && (comment.kind == CommentKind::Line || comment.end_line_fast(program) < type_start_line)
+      })
+      .collect::<Vec<_>>();
+    comments.sort_by_key(|comment| comment.start());
+    comments
+  }
+
+  /// Gets the lines the type is on along with the separator and comments before it, which
+  /// the blank lines between the types are kept based on.
+  fn get_lines_span<'a>(
+    type_node: &'a TSType<'a>,
+    separator_token: Option<&TokenAndSpan>,
+    previous_end_line: Option<usize>,
+    context: &mut Context<'a>,
+  ) -> ir_helpers::LinesSpan {
+    let type_start_line = type_node.start_line_with_comments(context);
+    let start_line = match separator_token {
+      // a separator at the end of the previous type's line isn't on this type's lines
+      Some(token) if previous_end_line.is_none_or(|line| token.start_line_fast(context.program) > line) => {
+        token.range().start_line_with_comments(context).min(type_start_line)
+      }
+      _ => type_start_line,
+    };
+    ir_helpers::LinesSpan {
+      start_line,
+      end_line: type_node.end_line_with_comments(context),
+    }
+  }
+
   fn get_force_use_new_lines<'a>(node: &UnionOrIntersectionType<'a>, context: &mut Context<'a>) -> bool {
     let types = node.types;
     if context.config.union_and_intersection_type_prefer_hanging && !context.config.union_and_intersection_type_prefer_single_line && types.len() >= 2 {
@@ -1141,16 +1231,17 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
         Some(previous_token) => types[0].start_line_fast(context.program) > previous_token.end_line_fast(context.program),
         None => false,
       };
-      return is_first_on_next_line && get_use_new_lines_for_nodes(types, false, context);
+      return is_first_on_next_line && get_use_new_lines_for_nodes(types, false, context) || has_comment_on_different_line(node, context);
     }
     if !context.config.union_and_intersection_type_prefer_single_line || types.len() < 2 {
-      return get_use_new_lines_for_nodes(types, false, context);
+      return get_use_new_lines_for_nodes(types, false, context) || has_comment_on_different_line(node, context);
     }
     // only look at the comments within the type because the ones before
     // or after it might move (ex. a separator or semi-colon gets added)
     let has_leading_separator = node.node.start() < types[0].start();
     (has_leading_separator && has_leading_comment_on_previous_line(&types[0], context))
       || has_any_node_trailing_comment_on_different_line(&types[..types.len() - 1], context)
+      || has_comment_on_different_line(node, context)
   }
 
   fn use_surround_newlines<'a>(node: Node<'a>, context: &mut Context<'a>) -> bool {

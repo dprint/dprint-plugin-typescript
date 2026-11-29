@@ -1,6 +1,6 @@
 [package]
 name = "dprint-plugin-typescript"
-version = "0.99.1"
+version = "0.101.0"
 authors = ["David Sherret <dsherret@gmail.com>"]
 edition = "2024"
 homepage = "https://github.com/dprint/dprint-plugin-typescript"
@@ -37,7 +37,7 @@ harness = false
 
 [dependencies]
 capacity_builder = "0.5.0"
-dprint-core = { version = "0.75.2", features = ["formatting"] }
+dprint-core = { version = "0.77.0", features = ["formatting"] }
 dprint-core-macros = "0.1.0"
 globset = "0.4"
 memchr = "2.7"

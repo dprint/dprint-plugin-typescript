@@ -641,6 +641,7 @@ pub(super) fn gen_assignment_target<'a>(target: Node<'a>, context: &mut Context<
       prefer_hanging: true,
       allow_open_paren_trailing_comments: true,
       single_line_space_around: context.config.paren_expression_space_around,
+      inline_multi_line_last_value_start_ln: None,
     },
     context,
   ))

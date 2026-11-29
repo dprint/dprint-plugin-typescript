@@ -632,6 +632,7 @@ pub(super) fn gen_paren_expr_inner<'a>(node: &'a ParenthesizedExpression<'a>, co
       prefer_hanging: true,
       allow_open_paren_trailing_comments: true,
       single_line_space_around: context.config.paren_expression_space_around,
+      inline_multi_line_last_value_start_ln: None,
     },
     context,
   ))
@@ -821,6 +822,7 @@ pub(super) fn gen_sequence_expr<'a>(node: &'a SequenceExpression<'a>, context: &
       multi_line_options: ir_helpers::MultiLineOptions::same_line_start_hanging_indent(),
       force_possible_newline_at_start: false,
       node_sorter: None,
+      disallow_inline_multi_line_new_line_groups: false,
     },
     context,
   )
@@ -899,6 +901,9 @@ pub(super) fn maybe_gen_tagged_tpl_with_external_formatter<'a>(node: &'a TaggedT
   let text = unescape_embedded_text(&text)?;
   let formatted_tpl = match external_formatter(extension, text, context.config) {
     Ok(formatted_tpl) => escape_embedded_text(&formatted_tpl?),
+    // leave the template as is by default like prettier, because the error might be from the
+    // placeholders not being valid where the expressions are (ex. `${h}%` in a style attribute)
+    Err(_) if !context.config.tagged_template_report_embedded_errors => return None,
     Err(err) => {
       context.diagnostics.push(context::GenerateDiagnostic {
         message: format!(
@@ -1441,6 +1446,7 @@ pub(super) fn gen_update_expr<'a>(node: &'a UpdateExpression<'a>, context: &mut 
           prefer_hanging: true,
           allow_open_paren_trailing_comments: true,
           single_line_space_around: context.config.paren_expression_space_around,
+          inline_multi_line_last_value_start_ln: None,
         },
         context,
       ))

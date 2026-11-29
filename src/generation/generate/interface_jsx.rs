@@ -894,6 +894,7 @@ pub(super) fn gen_jsx_opening_element<'a>(node: &'a JSXOpeningElement<'a>, conte
         multi_line_options,
         force_possible_newline_at_start: false,
         node_sorter: None,
+        disallow_inline_multi_line_new_line_groups: false,
       },
       context,
     ));

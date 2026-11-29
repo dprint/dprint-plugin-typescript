@@ -307,6 +307,7 @@ pub(super) fn gen_decorators<'a>(decorators: &'a [Decorator<'a>], separator: Dec
       multi_line_options: ir_helpers::MultiLineOptions::same_line_no_indent(),
       force_possible_newline_at_start: false,
       node_sorter: None,
+      disallow_inline_multi_line_new_line_groups: false,
     },
     context,
   );
@@ -1471,7 +1472,11 @@ pub(super) fn gen_assignment_like_with_token<'a>(
       }
       items.push_info(start_ln);
     }
+    // set back after because an assignment can be within the header of an assigned arrow function (ex. `(a = b) => [c]`)
+    let arrow_array_body_start = get_arrow_array_body_with_kept_line_breaks(expr, context.config);
+    let previous_arrow_array_body_start = std::mem::replace(&mut context.assignment_arrow_array_body_start, arrow_array_body_start);
     let assignment = gen_node(expr, context);
+    context.assignment_arrow_array_body_start = previous_arrow_array_body_start;
     let assignment = if had_op_trailing_comments {
       assignment
     } else {
@@ -1549,6 +1554,24 @@ pub(super) fn gen_assignment_like_with_token<'a>(
         }
         _ => return None,
       };
+    }
+  }
+
+  /// Gets the start of the array that's the body of the arrow function on the right side when it
+  /// has one that keeps its line breaks (ex. `() => [a, b]` or `a => b => [c, d]`).
+  fn get_arrow_array_body_with_kept_line_breaks<'a>(expr: Node<'a>, config: &Configuration) -> Option<SourcePos> {
+    let Node::ArrowFunctionExpression(mut arrow) = expr else {
+      return None;
+    };
+    loop {
+      match &arrow.body {
+        ArrowFunctionBody::ArrowFunctionExpression(inner_arrow) => arrow = inner_arrow,
+        ArrowFunctionBody::ArrayExpression(array) => {
+          let keeps_line_breaks = !config.array_expression_prefer_single_line && !get_array_expr_prefer_hanging(array, config);
+          return keeps_line_breaks.then_some(array.start());
+        }
+        _ => return None,
+      }
     }
   }
 }
@@ -1865,6 +1888,9 @@ pub(super) fn assert_has_op<'a>(op: &str, op_token: Option<&TokenAndSpan>, conte
 pub(super) fn use_new_line_group_for_arrow_body<'a>(arrow_expr: &'a ArrowFunctionExpression<'a>, context: &Context<'a>) -> bool {
   match &arrow_expr.body {
     ArrowFunctionBody::FunctionBody(_) => true,
+    // The array keeps its line breaks, which keeps the arrow function on the line of the assignment's operator
+    // when formatting again. So it's broken up instead of moving the arrow function to the next line first.
+    ArrowFunctionBody::ArrayExpression(array) => context.assignment_arrow_array_body_start != Some(array.start()),
     ArrowFunctionBody::ParenthesizedExpression(paren) => match paren.expression {
       Expression::ObjectExpression(_) => false,
       _ => !is_jsx_paren_expr_handled_node((&paren.expression).into_node(), context),
