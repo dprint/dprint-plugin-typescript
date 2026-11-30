@@ -1,0 +1,15 @@
+== should keep the type parameters of a getter or setter ==
+const obj = {
+    get a<T>() {
+        return 1;
+    },
+    set a<T>(value) {},
+};
+
+[expect]
+const obj = {
+    get a<T>() {
+        return 1;
+    },
+    set a<T>(value) {},
+};

@@ -5,12 +5,13 @@ use super::*;
 pub(super) fn gen_class_method<'a>(node: &'a MethodDefinition<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   // handles methods, getters, setters, constructors, private methods, and abstract methods
   let func: &'a Function<'a> = &node.value;
-  let is_constructor = matches!(node.kind, MethodDefinitionKind::Constructor);
+  check_dropped_modifiers(node.into_node(), &node.decorators, &node.key, context);
   gen_class_or_object_method(
     ClassOrObjectMethod {
       node: node.into_node(),
       parameters_range: func.get_parameters_range(context),
-      decorators: if is_constructor { None } else { Some(node.decorators.as_slice()) },
+      // a constructor can't have decorators, but they're kept when it does
+      decorators: Some(node.decorators.as_slice()),
       accessibility: node.accessibility,
       is_static: node.r#static,
       is_async: func.r#async,
@@ -37,6 +38,7 @@ pub(super) fn gen_class_method<'a>(node: &'a MethodDefinition<'a>, context: &mut
 }
 
 pub(super) fn gen_auto_accessor<'a>(node: &'a AccessorProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  check_dropped_modifiers(node.into_node(), &node.decorators, &node.key, context);
   gen_class_prop_common(
     GenClassPropCommon {
       original: node.into_node(),
@@ -61,6 +63,7 @@ pub(super) fn gen_auto_accessor<'a>(node: &'a AccessorProperty<'a>, context: &mu
 
 pub(super) fn gen_class_prop<'a>(node: &'a PropertyDefinition<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   // handles public and private (ex. `#prop`) properties
+  check_dropped_modifiers(node.into_node(), &node.decorators, &node.key, context);
   gen_class_prop_common(
     GenClassPropCommon {
       original: node.into_node(),
@@ -457,6 +460,30 @@ fn get_ident_text<'a>(name: &'a str, node: &impl SourceRanged, context: &Context
     node.text_fast(context.program)
   } else {
     name
+  }
+}
+
+/// Errors when a class member has a modifier that's not allowed and that oxc doesn't have an
+/// error for or store in the ast (ex. `default x;`), since formatting would remove it.
+fn check_dropped_modifiers<'a>(node: Node<'a>, decorators: &[Decorator<'a>], key: &PropertyKey<'a>, context: &mut Context<'a>) {
+  let start = decorators
+    .last()
+    .map(|d| d.end())
+    .filter(|end| *end <= key.start())
+    .unwrap_or_else(|| node.start());
+  let modifiers_range = SourceRange::new(start, key.start());
+  let dropped_modifier = modifiers_range
+    .tokens_fast(context.program)
+    .iter()
+    .find(|t| matches!(t.kind, TokenKind::Default | TokenKind::Const | TokenKind::In | TokenKind::Out));
+  if let Some(token) = dropped_modifier {
+    context.diagnostics.push(GenerateDiagnostic {
+      message: format!(
+        "The '{}' modifier cannot be used on a class member at line {}",
+        token.text_fast(context.program),
+        token.start_line_fast(context.program) + 1
+      ),
+    });
   }
 }
 

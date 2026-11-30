@@ -41,3 +41,26 @@ Identifier expected. 'this' is a reserved word that cannot be used here. at file
 
       test(testing, this) {
                     ~~~~
+
+== should error for this as a parameter of an arrow function (skip-format-twice) ==
+const f = (this: A) => {};
+
+[expect]
+An arrow function cannot have a `this` parameter. at file:///file.ts:1:12
+
+  const f = (this: A) => {};
+             ~~~~~~~
+
+== should error for this as a parameter of a constructor type (skip-format-twice) ==
+type A = new (this: B) => void;
+
+[expect]
+A constructor cannot have a `this` parameter at line 1
+
+== should error for this as a parameter of a construct signature (skip-format-twice) ==
+interface A {
+    new (this: B): void;
+}
+
+[expect]
+A constructor cannot have a `this` parameter at line 2

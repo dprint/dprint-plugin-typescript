@@ -233,6 +233,7 @@ pub(super) fn gen_constructor_type<'a>(node: &'a TSConstructorType<'a>, context:
     items.extend(gen_node(type_params.into_node(), context));
   }
 
+  check_dropped_this_param(node.get_parameters_range(context), context);
   let param_nodes = get_type_fn_param_nodes(None, &node.params, context);
   let param_count = param_nodes.len();
   items.extend(gen_parameters_or_arguments(

@@ -20,6 +20,7 @@ pub struct ProgramData<'a> {
   tokens: TokenContainer,
   comments: CommentContainer<'a>,
   parents: Vec<Option<Node<'a>>>,
+  decorator_starts: Vec<SourcePos>,
 }
 
 impl<'a> ProgramData<'a> {
@@ -32,14 +33,18 @@ impl<'a> ProgramData<'a> {
       stack: Vec::with_capacity(32),
       // there's rarely more nodes than this, so this usually only allocates once
       parents: Vec::with_capacity(tokens.tokens().len() * 3 / 2 + 16),
+      decorator_starts: Vec::new(),
     };
     parent_collector.visit_program(program);
+    // these are looked up by position
+    parent_collector.decorator_starts.sort_unstable();
     Self {
       program,
       text_lines: TextLines::new(text),
       tokens,
       comments,
       parents: parent_collector.parents,
+      decorator_starts: parent_collector.decorator_starts,
     }
   }
 }
@@ -87,6 +92,19 @@ impl<'a> ProgramInfo<'a> {
     &self.data.comments
   }
 
+  /// Gets the first `@` token that doesn't start a decorator in the ast, which is the
+  /// start of a decorator that the parser dropped (ex. `@dec export {}`).
+  pub fn dropped_decorator_token(&self) -> Option<&'a TokenAndSpan> {
+    // most files don't have decorators
+    memchr::memchr(b'@', self.text().as_bytes())?;
+    let decorator_starts = &self.data.decorator_starts;
+    self
+      .tokens()
+      .iter()
+      .filter(|token| token.kind == oxc_parser::Kind::At)
+      .find(|token| decorator_starts.binary_search(&token.start).is_err())
+  }
+
   /// Gets the parent of the provided node.
   pub fn parent(&self, node: Node<'a>) -> Option<Node<'a>> {
     self.data.parents.get(node.node_id().index()).copied().flatten()
@@ -125,6 +143,7 @@ impl SourceRanged for ProgramInfo<'_> {
 struct ParentCollector<'a> {
   stack: Vec<Node<'a>>,
   parents: Vec<Option<Node<'a>>>,
+  decorator_starts: Vec<SourcePos>,
 }
 
 impl<'a> Visit<'a> for ParentCollector<'a> {
@@ -134,6 +153,9 @@ impl<'a> Visit<'a> for ParentCollector<'a> {
       self.parents.resize(index + 1, None);
     }
     self.parents[index] = self.stack.last().copied();
+    if let AstKind::Decorator(decorator) = kind {
+      self.decorator_starts.push(SourcePos::new(decorator.span.start));
+    }
     self.stack.push(kind);
   }
 

@@ -57,6 +57,11 @@ pub fn generate<'a>(
   config: &'a Configuration,
   external_formatter: Option<&'a ExternalFormatter<'a>>,
 ) -> crate::Result<PrintItems<'a>> {
+  // the parser doesn't always report an error for a decorator where one isn't allowed
+  if let Some(token) = program.dropped_decorator_token() {
+    return Err(format!("Decorators are not valid here at line {}", token.start_line_fast(program) + 1).into());
+  }
+
   let program_node = program.node();
   let mut context = Context::new(arena, program_node, program, config, external_formatter);
   let mut items = gen_node(program_node, &mut context);

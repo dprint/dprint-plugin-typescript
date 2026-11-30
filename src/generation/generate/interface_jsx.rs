@@ -48,6 +48,7 @@ pub(super) fn gen_construct_signature_decl<'a>(node: &'a TSConstructSignatureDec
   if let Some(type_params) = &node.type_parameters {
     items.extend(gen_node(type_params.into_node(), context));
   }
+  check_dropped_this_param(node.get_parameters_range(context), context);
   let params = get_ts_signature_param_nodes(None, &node.params, context);
   let param_count = params.len();
   items.extend(gen_parameters_or_arguments(
@@ -90,6 +91,24 @@ pub(super) fn get_ts_signature_param_nodes<'a>(
     nodes.push(rest.into_node());
   }
   nodes
+}
+
+/// Errors when a construct signature or constructor type has a `this` parameter, which
+/// isn't allowed and oxc doesn't store in the ast, since formatting would remove it.
+pub(super) fn check_dropped_this_param<'a>(parameters_range: Option<SourceRange>, context: &mut Context<'a>) {
+  let Some(parameters_range) = parameters_range else {
+    return;
+  };
+  // it's the first parameter, which is after the open paren when that's in the range
+  let this_token = parameters_range.tokens_fast(context.program).iter().take(2).find(|t| t.kind == TokenKind::This);
+  if let Some(token) = this_token {
+    context.diagnostics.push(GenerateDiagnostic {
+      message: format!(
+        "A constructor cannot have a `this` parameter at line {}",
+        token.start_line_fast(context.program) + 1
+      ),
+    });
+  }
 }
 
 pub(super) fn gen_index_signature<'a>(node: &'a TSIndexSignature<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
@@ -138,6 +157,7 @@ pub(super) fn gen_method_signature<'a>(node: &'a TSMethodSignature<'a>, context:
       },
       computed: node.key.is_computed(),
       optional: node.optional,
+      is_readonly: is_readonly_accessor_signature(node, context),
       key: (&node.key).into_node(),
       parameters_range: node.get_parameters_range(context),
       type_params: node.type_parameters.as_ref().map(|p| p.into_node()),
@@ -146,6 +166,16 @@ pub(super) fn gen_method_signature<'a>(node: &'a TSMethodSignature<'a>, context:
     },
     context,
   )
+}
+
+/// Gets if a getter or setter signature has a `readonly` modifier, which isn't allowed,
+/// but oxc doesn't have an error for it or store it in the ast.
+fn is_readonly_accessor_signature<'a>(node: &'a TSMethodSignature<'a>, context: &Context<'a>) -> bool {
+  if !matches!(node.kind, TSMethodSignatureKind::Get | TSMethodSignatureKind::Set) {
+    return false;
+  }
+  let modifiers_range = SourceRange::new(node.start(), node.key.start());
+  modifiers_range.tokens_fast(context.program).iter().any(|t| t.kind == TokenKind::Readonly)
 }
 
 pub(super) enum MethodSignatureLikeKind {
@@ -159,6 +189,7 @@ pub(super) struct MethodSignatureLike<'a> {
   method_kind: MethodSignatureLikeKind,
   computed: bool,
   optional: bool,
+  is_readonly: bool,
   key: Node<'a>,
   type_params: Option<Node<'a>>,
   parameters_range: Option<SourceRange>,
@@ -171,6 +202,9 @@ pub(super) fn gen_method_signature_like<'a>(node: MethodSignatureLike<'a>, conte
   let start_lsil = LineStartIndentLevel::new("startMethodSignature");
   items.push_info(start_lsil);
 
+  if node.is_readonly {
+    items.push_sc(sc!("readonly "));
+  }
   match node.method_kind {
     MethodSignatureLikeKind::Getter => items.push_sc(sc!("get ")),
     MethodSignatureLikeKind::Setter => items.push_sc(sc!("set ")),
