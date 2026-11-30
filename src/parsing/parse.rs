@@ -93,7 +93,7 @@ fn parse_source_type_inner(specifier: Arc<str>, text: Arc<str>, source_type: Sou
 /// Gets whether there's text other than whitespace that's not in a token,
 /// comment, or the hashbang, which happens when the parser drops text while
 /// recovering from a syntax error (ex. `10._1;`).
-fn has_text_outside_tokens(text: &str, program: &oxc_ast::ast::Program, tokens: &[oxc_parser::Token]) -> bool {
+pub(crate) fn has_text_outside_tokens(text: &str, program: &oxc_ast::ast::Program, tokens: &[oxc_parser::Token]) -> bool {
   let mut ranges = tokens
     .iter()
     .filter(|t| !t.kind().is_eof())

@@ -151,7 +151,11 @@ pub struct FormatProgramOptions<'a> {
 /// collected and with [`parse_options`](crate::parsing::parse_options).
 ///
 /// Note that this does not check for syntax errors. Check that the parser
-/// didn't have a fatal error beforehand.
+/// didn't have a fatal error beforehand and that none of its diagnostics are an
+/// [`is_unsupported_syntax_error`](crate::is_unsupported_syntax_error).
+///
+/// Errors when the program is missing some of the text, which happens when the
+/// parser drops text while recovering from a syntax error (ex. `10._1;`).
 pub fn format_program(options: FormatProgramOptions) -> Result<Option<String>> {
   let FormatProgramOptions {
     program,
@@ -165,6 +169,10 @@ pub fn format_program(options: FormatProgramOptions) -> Result<Option<String>> {
   }
   if super::utils::file_text_has_ignore_comment(program.source_text, &config.ignore_file_comment_text) {
     return Ok(None);
+  }
+  // the diagnostics aren't known here, so this is always checked
+  if super::parsing::has_text_outside_tokens(program.source_text, program, tokens) {
+    return Err("The program is missing text that's not in its tokens or comments, which happens when the parser recovers from a syntax error.".into());
   }
   inner_format_program(arena, program, tokens, config, external_formatter)
 }
@@ -275,6 +283,28 @@ mod test {
     });
     // the template is left as is, so the file text doesn't change
     assert_eq!(result.unwrap(), None);
+  }
+
+  #[test]
+  fn format_program_errors_when_text_is_missing() {
+    // the parser recovers from this by dropping the number, which isn't an unsupported syntax error
+    let allocator = oxc_allocator::Allocator::default();
+    let ret = oxc_parser::Parser::new(&allocator, "10._1;", oxc_span::SourceType::ts())
+      .with_options(crate::parsing::parse_options())
+      .with_config(oxc_parser::config::TokensParserConfig)
+      .parse();
+    assert!(!ret.fatal_error);
+    assert!(!ret.diagnostics.iter().any(crate::is_unsupported_syntax_error));
+    let config = crate::configuration::ConfigurationBuilder::new().build();
+    let arena = Arena::new();
+    let result = format_program(FormatProgramOptions {
+      program: &ret.program,
+      tokens: &ret.tokens,
+      config: &config,
+      external_formatter: None,
+      arena: &arena,
+    });
+    assert!(result.err().unwrap().to_string().starts_with("The program is missing text"));
   }
 
   #[test]
