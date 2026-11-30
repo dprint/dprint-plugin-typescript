@@ -520,7 +520,7 @@ pub(super) fn gen_object_pat<'a>(node: &'a ObjectPattern<'a>, context: &mut Cont
       prefer_hanging: context.config.object_pattern_prefer_hanging,
       prefer_single_line: context.config.object_pattern_prefer_single_line,
       force_single_line: false,
-      force_multi_line: is_node_definitely_above_line_width(node.range(), context),
+      force_multi_line: is_node_definitely_above_line_width(get_range_with_type_ann(node, context), context),
       surround_single_line_with_spaces: context.config.object_pattern_space_surrounding_properties,
       blank_lines: ListBlankLines::Maintain,
       node_sorter: None,
@@ -533,6 +533,16 @@ pub(super) fn gen_object_pat<'a>(node: &'a ObjectPattern<'a>, context: &mut Cont
       return TrailingCommas::Never;
     }
     context.config.object_pattern_trailing_commas
+  }
+
+  /// Gets the range of the pattern along with its type annotation, which swc had on the pattern.
+  fn get_range_with_type_ann<'a>(node: &'a ObjectPattern<'a>, context: &Context<'a>) -> SourceRange {
+    let type_ann = match node.into_node().parent(context.program) {
+      Some(Node::FormalParameter(param)) => param.type_annotation.as_deref(),
+      Some(Node::VariableDeclarator(decl)) => decl.type_annotation.as_deref(),
+      _ => None,
+    };
+    SourceRange::new(node.start(), type_ann.map(|type_ann| type_ann.end()).unwrap_or_else(|| node.end()))
   }
 }
 

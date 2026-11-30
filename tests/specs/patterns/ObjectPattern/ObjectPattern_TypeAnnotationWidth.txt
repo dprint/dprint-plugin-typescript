@@ -1,0 +1,17 @@
+~~ lineWidth: 80 ~~
+== should keep a long object pattern with a type beside the parens of a parameter when on one line ==
+function addValues({ firstValue, second: secondValue, thirdValue, fourthValue, fifthValue, sixthValue, seventhValue, eighthValue, ninthValue, tenthValue }: SomeOptionsForTheFunctionWithALongName): Result {}
+
+[expect]
+function addValues({
+    firstValue,
+    second: secondValue,
+    thirdValue,
+    fourthValue,
+    fifthValue,
+    sixthValue,
+    seventhValue,
+    eighthValue,
+    ninthValue,
+    tenthValue,
+}: SomeOptionsForTheFunctionWithALongName): Result {}

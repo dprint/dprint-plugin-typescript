@@ -1076,7 +1076,8 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
             }
           }
         }
-        if i == 0 && !is_parent_union_or_intersection && leading_first_when_multi_line {
+        // swc didn't have a union for a single type (ex. `type A =\n  | B;`)
+        if i == 0 && types_count > 1 && !is_parent_union_or_intersection && leading_first_when_multi_line {
           items.push_condition(if_true("separatorIfMultiLine", is_multi_line_or_hanging, {
             // todo: .into() implementation for StringContainer
             let mut items = PrintItems::new(context.arena);
@@ -1087,7 +1088,10 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
           items.push_sc(separator);
         }
 
-        if let Some(separator_token) = separator_token {
+        // the comments after the separator of a single type are generated with the type
+        if let Some(separator_token) = separator_token
+          && types_count > 1
+        {
           items.extend(gen_trailing_comments(&separator_token.range(), context));
         }
         items.push_info(after_separator_ln);

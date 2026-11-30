@@ -1,0 +1,32 @@
+~~ lineWidth: 40 ~~
+== should not have a leading separator for a single type on the next line ==
+export type SomeVeryVeryVeryLongTypeAliasName =
+    | "DEFAULT";
+export type OtherVeryVeryVeryLongTypeAliasName =
+    & SomeVeryVeryVeryLongTypeAliasName;
+
+[expect]
+export type SomeVeryVeryVeryLongTypeAliasName =
+    "DEFAULT";
+export type OtherVeryVeryVeryLongTypeAliasName =
+    SomeVeryVeryVeryLongTypeAliasName;
+
+== should keep the comment after the leading separator of a single type ==
+type A =
+    | // 1
+    B;
+type C =
+    // 1
+    | // 2
+    D;
+type E = | /* 1 */ F;
+
+[expect]
+type A =
+    // 1
+    B;
+type C =
+    // 1
+    // 2
+    D;
+type E = /* 1 */ F;
