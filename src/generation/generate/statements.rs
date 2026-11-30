@@ -374,8 +374,7 @@ pub(super) mod string_literal {
     };
     let mut items = PrintItems::new(context.arena);
     items.push_sc(DOUBLE_QUOTE_SC);
-    items.extend(gen_from_raw_string(context.arena, string_value));
-    items.push_sc(DOUBLE_QUOTE_SC);
+    items.extend(gen_text_and_close_quote(string_value, DOUBLE_QUOTE_SC, context));
     items
   }
 
@@ -388,8 +387,23 @@ pub(super) mod string_literal {
     };
     let mut items = PrintItems::new(context.arena);
     items.push_sc(SINGLE_QUOTE_SC);
-    items.extend(gen_from_raw_string(context.arena, string_value));
-    items.push_sc(SINGLE_QUOTE_SC);
+    items.extend(gen_text_and_close_quote(string_value, SINGLE_QUOTE_SC, context));
+    items
+  }
+
+  fn gen_text_and_close_quote<'a>(string_value: &'a str, close_quote: &'static StringContainer<'static>, context: &mut Context<'a>) -> PrintItems<'a> {
+    let mut items = PrintItems::new(context.arena);
+    let text_items = gen_from_raw_string(context.arena, string_value);
+    if string_value.ends_with('\n') {
+      // indentation before the close quote would be a part of the string
+      items.push_signal(Signal::StartIgnoringIndent);
+      items.extend(text_items);
+      items.push_sc(close_quote);
+      items.push_signal(Signal::FinishIgnoringIndent);
+    } else {
+      items.extend(text_items);
+      items.push_sc(close_quote);
+    }
     items
   }
 
