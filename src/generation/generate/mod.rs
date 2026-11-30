@@ -126,11 +126,13 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   // do not get the comments for the program as this will be handled in gen_statements
   if node_kind != NodeKind::Program {
     // get the leading comments
-    if does_first_child_own_leading_comments_on_same_line(node, context) {
+    if does_first_child_own_leading_comments_on_same_line(node, context)
+      // the first child isn't generated when the node is ignored, so its comments are generated here
+      && !get_has_ignore_comment(&node_start.leading_comments_fast(context.program), node, context)
+    {
       // Some block comments should belong to the first child rather than the
       // parent node because their first child may end up on the next line.
       let leading_comments = node_start.leading_comments_fast(context.program);
-      has_ignore_comment = get_has_ignore_comment(&leading_comments, node, context);
       let program = context.program;
       let node_start_line = node.start_line_fast(program);
       let leading_comments_on_previous_lines = leading_comments.take_while(|c| c.kind == CommentKind::Line || c.start_line_fast(program) < node_start_line);
