@@ -23,8 +23,6 @@ pub mod parsing;
 mod tailwind;
 mod utils;
 
-/// Re-export of the crate used for the AST in order to
-/// help consumers ensure they're using the same version.
 pub use error::FormatError;
 pub use parsing::is_unsupported_syntax_error;
 
