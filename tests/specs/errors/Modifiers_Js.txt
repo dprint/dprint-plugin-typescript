@@ -1,0 +1,12 @@
+-- file.js --
+~~ expectError: true ~~
+== should error for a modifier on a parameter that is dropped (skip-format-twice) ==
+class A {
+    constructor(static a) {}
+}
+
+[expect]
+Parameter modifiers can only be used in TypeScript files. at file:///file.js:2:17
+
+      constructor(static a) {}
+                  ~~~~~~

@@ -1,0 +1,9 @@
+~~ expectError: true ~~
+== should error for a string literal as an imported binding (skip-format-twice) ==
+import { "b" } from "d";
+
+[expect]
+Identifier expected. at file:///file.ts:1:10
+
+  import { "b" } from "d";
+           ~~~

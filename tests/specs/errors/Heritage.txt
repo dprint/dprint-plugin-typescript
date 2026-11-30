@@ -25,3 +25,21 @@ Interface declaration cannot have 'implements' clause. at file:///file.ts:1:23
 
   interface A extends B implements C {}
                         ~~~~~~~~~~
+
+== should error for an empty extends clause (skip-format-twice) ==
+interface A extends {}
+
+[expect]
+'extends' list cannot be empty. at file:///file.ts:1:13
+
+  interface A extends {}
+              ~~~~~~~
+
+== should error for an interface that extends an expression (skip-format-twice) ==
+interface A extends B() {}
+
+[expect]
+An interface can only extend an identifier/qualified-name with optional type arguments. at file:///file.ts:1:21
+
+  interface A extends B() {}
+                      ~~~

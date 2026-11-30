@@ -151,6 +151,35 @@ pub fn is_unsupported_syntax_error(diagnostic: &oxc_diagnostics::OxcDiagnostic) 
     "'implements' clause already seen",
     "Classes can only extend a single class",
     "Interface declaration cannot have 'implements' clause",
+    "'extends' list cannot be empty",
+    "'implements' list cannot be empty",
+    // `interface A extends B() {}` becomes `interface A extends this {}`
+    "An interface can only extend an identifier/qualified-name with optional type arguments",
+    // an escaped keyword loses its escapes (ex. `await a` becomes `await a`), which
+    // changes what the code means
+    "Keywords cannot contain escape characters",
+    "Cannot use `yield` as an identifier in a generator context",
+    "Cannot use `await` as an identifier in an async context",
+    // these ones drop a modifier, keyword, or token
+    "Modifiers cannot appear here",
+    "Parameter modifiers can only be used in TypeScript files",
+    "Optional declaration is not allowed here",
+    "A rest parameter cannot be optional",
+    "An index signature parameter cannot have a question mark",
+    "A labeled tuple element is declared as rest with a '...' before the name",
+    "Tagged template expressions are not permitted in an optional chain",
+    "await can only be used in conjunction with `for...of` statements",
+    // these ones drop a parameter or part of one
+    "An arrow function cannot have a `this` parameter",
+    "An index signature must have exactly one parameter",
+    "A rest element cannot have a property name",
+    // `import { "a" } from "b"` becomes `import { a } from "b"`
+    "Identifier expected",
+    // these ones drop or change what's in the parens of an import type
+    "String literal expected",
+    "Spread elements are not allowed in import type options",
+    "Import attributes keys must be identifier or string literal",
+    "Expected 'with' in import type options",
   ];
   let message = &diagnostic.message;
   UNSUPPORTED_MESSAGE_PREFIXES.iter().any(|prefix| message.starts_with(prefix)) || is_dropped_modifier_message(message)
@@ -163,8 +192,8 @@ fn is_dropped_modifier_message(message: &str) -> bool {
     return false;
   };
   match modifier {
-    // a `const` type parameter is in the ast
-    "const" => false,
+    // a `const` type parameter is in the ast, even where it's not allowed (ex. on an interface)
+    "const" if rest.starts_with("can only appear on a type parameter") => false,
     "accessor" => true,
     // the ast has both modifiers when they can't be used together (ex. `static abstract`)
     // and formatting fixes the order of the modifiers

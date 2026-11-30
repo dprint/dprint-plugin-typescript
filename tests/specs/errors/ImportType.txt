@@ -1,0 +1,36 @@
+~~ expectError: true ~~
+== should error for an import type without a string literal (skip-format-twice) ==
+type A = import(x);
+
+[expect]
+String literal expected. at file:///file.ts:1:17
+
+  type A = import(x);
+                  ~
+
+== should error for a spread in the options of an import type (skip-format-twice) ==
+type A = import("x", { with: { ...a } });
+
+[expect]
+Spread elements are not allowed in import type options. at file:///file.ts:1:32
+
+  type A = import("x", { with: { ...a } });
+                                 ~~~
+
+== should error for a computed key in the options of an import type (skip-format-twice) ==
+type A = import("x", { with: { [a]: "b" } });
+
+[expect]
+Import attributes keys must be identifier or string literal. at file:///file.ts:1:32
+
+  type A = import("x", { with: { [a]: "b" } });
+                                 ~
+
+== should error for a string literal as the with key of an import type (skip-format-twice) ==
+type A = import("x", { "with": { a: "b" } });
+
+[expect]
+Expected 'with' in import type options at file:///file.ts:1:24
+
+  type A = import("x", { "with": { a: "b" } });
+                         ~~~~~~

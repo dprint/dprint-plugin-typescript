@@ -1,0 +1,9 @@
+~~ expectError: true ~~
+== should error for a rest element with a property name (skip-format-twice) ==
+const { ...a: b } = c;
+
+[expect]
+A rest element cannot have a property name. at file:///file.ts:1:13
+
+  const { ...a: b } = c;
+              ~~~

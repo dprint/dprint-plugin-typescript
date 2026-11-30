@@ -1,0 +1,9 @@
+~~ expectError: true ~~
+== should error for a rest token before the type of a labeled tuple element (skip-format-twice) ==
+type A = [a: ...string[]];
+
+[expect]
+A labeled tuple element is declared as rest with a '...' before the name, rather than before the type. at file:///file.ts:1:14
+
+  type A = [a: ...string[]];
+               ~~~~~~~~~~~

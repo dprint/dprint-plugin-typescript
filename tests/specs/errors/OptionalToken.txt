@@ -1,0 +1,29 @@
+~~ expectError: true ~~
+== should error for an optional variable (skip-format-twice) ==
+var a?;
+
+[expect]
+Optional declaration is not allowed here at file:///file.ts:1:6
+
+  var a?;
+       ~
+
+== should error for an optional rest parameter (skip-format-twice) ==
+function f(...a?) {}
+
+[expect]
+A rest parameter cannot be optional at file:///file.ts:1:16
+
+  function f(...a?) {}
+                 ~
+
+== should error for an optional parameter of an index signature (skip-format-twice) ==
+interface A {
+    [a?: string]: number;
+}
+
+[expect]
+An index signature parameter cannot have a question mark. at file:///file.ts:2:7
+
+      [a?: string]: number;
+        ~

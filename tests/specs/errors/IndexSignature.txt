@@ -1,0 +1,11 @@
+~~ expectError: true ~~
+== should error for an index signature with multiple parameters (skip-format-twice) ==
+interface A {
+    [a: string, b: string]: number;
+}
+
+[expect]
+An index signature must have exactly one parameter. at file:///file.ts:2:5
+
+      [a: string, b: string]: number;
+      ~~~~~~~~~~~~~~~~~~~~~~
