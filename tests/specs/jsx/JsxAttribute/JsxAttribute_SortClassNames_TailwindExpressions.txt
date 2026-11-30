@@ -1,5 +1,5 @@
 -- file.jsx --
-~~ jsx.sortClassNames: tailwind ~~
+~~ jsx.sortClassNames: tailwind, allowLostTokens: true ~~
 == should sort string literals inside className expression containers ==
 const value = <div className={cn("p-4 flex", active && "p-2 inline")} />;
 

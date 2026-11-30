@@ -55,7 +55,10 @@ An arrow function cannot have a `this` parameter. at file:///file.ts:1:12
 type A = new (this: B) => void;
 
 [expect]
-A constructor cannot have a `this` parameter at line 1
+A constructor cannot have a `this` parameter. at file:///file.ts:1:15
+
+  type A = new (this: B) => void;
+                ~~~~~~~
 
 == should error for this as a parameter of a construct signature (skip-format-twice) ==
 interface A {
@@ -63,4 +66,7 @@ interface A {
 }
 
 [expect]
-A constructor cannot have a `this` parameter at line 2
+A constructor cannot have a `this` parameter. at file:///file.ts:2:10
+
+      new (this: B): void;
+           ~~~~~~~

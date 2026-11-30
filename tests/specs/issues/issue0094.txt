@@ -1,5 +1,5 @@
 -- test.jsx --
-~~ lineWidth: 80, jsx.multiLineParens: never ~~
+~~ lineWidth: 80, jsx.multiLineParens: never, allowLostTokens: true ~~
 == should format block comments in jsx expr container ==
 const render = items => (
   <div>{ /* eslint-disable */

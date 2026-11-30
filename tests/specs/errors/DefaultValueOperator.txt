@@ -1,0 +1,18 @@
+~~ expectError: true ~~
+== should error for an operator other than = for a default value in an array (skip-format-twice) ==
+[a += 1] = b;
+
+[expect]
+Only '=' operator can be used for specifying default value. at file:///file.ts:1:2
+
+  [a += 1] = b;
+   ~~~~~~
+
+== should error for an operator other than = for a default value in an object (skip-format-twice) ==
+({ a: b += 1 } = c);
+
+[expect]
+Only '=' operator can be used for specifying default value. at file:///file.ts:1:7
+
+  ({ a: b += 1 } = c);
+        ~~~~~~

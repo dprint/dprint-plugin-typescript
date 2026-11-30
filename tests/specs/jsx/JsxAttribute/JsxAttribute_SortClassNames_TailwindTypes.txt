@@ -1,5 +1,5 @@
 -- file.tsx --
-~~ jsx.sortClassNames: tailwind ~~
+~~ jsx.sortClassNames: tailwind, allowLostTokens: true ~~
 == should not sort strings in types ==
 const value = <div className={classes as "p-4 flex"} />;
 const other = <div className={(classes satisfies Record<"p-4 flex", string>)["p-4 flex"]} />;

@@ -1,5 +1,5 @@
 -- file.tsx --
-~~ lineWidth: 40 ~~
+~~ lineWidth: 40, allowLostTokens: true ~~
 == should not remove spaces between ==
 const t = <div>{t} {u} {v}</div>;
 

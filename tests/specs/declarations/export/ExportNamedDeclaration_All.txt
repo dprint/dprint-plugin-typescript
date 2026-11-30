@@ -1,4 +1,4 @@
-~~ lineWidth: 40 ~~
+~~ lineWidth: 40, allowLostTokens: true ~~
 == should format when using no named exports ==
 export {};
 

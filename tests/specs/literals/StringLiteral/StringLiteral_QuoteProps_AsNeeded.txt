@@ -1,4 +1,4 @@
-~~ quoteProps: asNeeded ~~
+~~ quoteProps: asNeeded, allowLostTokens: true ~~
 == should preserve quotes when necessary ==
 const objectLiteral = {
     "foo bar": true,

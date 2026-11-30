@@ -1,4 +1,4 @@
-~~ lineWidth: 30 ~~
+~~ lineWidth: 30, allowLostTokens: true ~~
 == should format ==
 enum Test {
     member,

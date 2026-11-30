@@ -1,4 +1,5 @@
 mod diagnostics;
+mod harmless_errors;
 mod parse;
 mod parse_from_path;
 mod parsed_source;

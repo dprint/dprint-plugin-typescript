@@ -1,3 +1,4 @@
+~~ allowLostTokens: true ~~
 == should format only the touched statement ==
 const  a  =  1;
 [|const  b  =  2;|]

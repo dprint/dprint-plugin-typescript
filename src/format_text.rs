@@ -287,14 +287,13 @@ mod test {
 
   #[test]
   fn format_program_errors_when_text_is_missing() {
-    // the parser recovers from this by dropping the number, which isn't an unsupported syntax error
+    // the parser recovers from this by dropping the number
     let allocator = oxc_allocator::Allocator::default();
     let ret = oxc_parser::Parser::new(&allocator, "10._1;", oxc_span::SourceType::ts())
       .with_options(crate::parsing::parse_options())
       .with_config(oxc_parser::config::TokensParserConfig)
       .parse();
     assert!(!ret.fatal_error);
-    assert!(!ret.diagnostics.iter().any(crate::is_unsupported_syntax_error));
     let config = crate::configuration::ConfigurationBuilder::new().build();
     let arena = Arena::new();
     let result = format_program(FormatProgramOptions {

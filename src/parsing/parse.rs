@@ -12,6 +12,7 @@ use super::ParsedProgram;
 use super::ParsedSource;
 use super::ParsedSourceCell;
 use super::ParsedSourceOwner;
+use super::harmless_errors::is_harmless_error;
 use crate::Result;
 use crate::ast::SourceTextInfo;
 
@@ -121,84 +122,15 @@ pub(crate) fn has_text_outside_tokens(text: &str, program: &oxc_ast::ast::Progra
 /// the AST from representing the original text, which means formatting would
 /// cause more harm than good.
 ///
-/// Most of the errors the parser recovers from are harmless to format through
-/// (ex. a `const` without an initializer), but these ones are not. Check this
-/// on the diagnostics of a program parsed elsewhere before formatting it with
-/// [`format_program`](crate::format_program).
+/// Many of the errors the parser recovers from are harmless to format through
+/// (ex. a `const` without an initializer). This is the case for any error that's not
+/// known to be one of those. Check this on the diagnostics of a program parsed elsewhere
+/// before formatting it with [`format_program`](crate::format_program).
+///
+/// Only provide the diagnostics from parsing. The diagnostics of oxc's other crates
+/// (ex. from semantic analysis) aren't known, so they're all considered unsupported.
 pub fn is_unsupported_syntax_error(diagnostic: &oxc_diagnostics::OxcDiagnostic) -> bool {
-  const UNSUPPORTED_MESSAGE_PREFIXES: &[&str] = &[
-    "Unterminated string",
-    "Unterminated regular expression",
-    "Unterminated multiline comment",
-    "Unterminated template",
-    "Invalid Character",
-    "Invalid Unicode escape sequence",
-    "Unexpected end of file",
-    "Unexpected token",
-    "Expected corresponding JSX closing tag",
-    "Expected corresponding closing tag for JSX fragment",
-    "Adjacent JSX elements",
-    "Encountered diff marker",
-    // `{ a = 1 }` in an object literal, which loses the initializer
-    "Invalid assignment in object literal",
-    // these ones drop a modifier or keyword
-    "Accessibility modifier already seen",
-    "A 'declare' modifier cannot be used with an import declaration",
-    "An 'accessor' property cannot be declared optional",
-    "A class member cannot have the 'const' keyword",
-    // these ones drop a heritage clause or some of its types
-    "'extends' clause already seen",
-    "'implements' clause already seen",
-    "Classes can only extend a single class",
-    "Interface declaration cannot have 'implements' clause",
-    "'extends' list cannot be empty",
-    "'implements' list cannot be empty",
-    // `interface A extends B() {}` becomes `interface A extends this {}`
-    "An interface can only extend an identifier/qualified-name with optional type arguments",
-    // an escaped keyword loses its escapes (ex. `aw\u0061it a` becomes `await a`), which
-    // changes what the code means
-    "Keywords cannot contain escape characters",
-    "Cannot use `yield` as an identifier in a generator context",
-    "Cannot use `await` as an identifier in an async context",
-    // these ones drop a modifier, keyword, or token
-    "Modifiers cannot appear here",
-    "Parameter modifiers can only be used in TypeScript files",
-    "Optional declaration is not allowed here",
-    "A rest parameter cannot be optional",
-    "An index signature parameter cannot have a question mark",
-    "A labeled tuple element is declared as rest with a '...' before the name",
-    "Tagged template expressions are not permitted in an optional chain",
-    "await can only be used in conjunction with `for...of` statements",
-    // these ones drop a parameter or part of one
-    "An arrow function cannot have a `this` parameter",
-    "An index signature must have exactly one parameter",
-    "A rest element cannot have a property name",
-    // `import { "a" } from "b"` becomes `import { a } from "b"`
-    "Identifier expected",
-    // these ones drop or change what's in the parens of an import type
-    "String literal expected",
-    "Spread elements are not allowed in import type options",
-    "Import attributes keys must be identifier or string literal",
-    "Expected 'with' in import type options",
-  ];
-  let message = &diagnostic.message;
-  UNSUPPORTED_MESSAGE_PREFIXES.iter().any(|prefix| message.starts_with(prefix)) || is_dropped_modifier_message(message)
-}
-
-/// Gets if the message is for a modifier that's not allowed (ex. `'declare' modifier
-/// cannot be used here.`), which the parser drops from the ast.
-fn is_dropped_modifier_message(message: &str) -> bool {
-  let Some((modifier, rest)) = message.strip_prefix('\'').and_then(|text| text.split_once("' modifier ")) else {
-    return false;
-  };
-  match modifier {
-    // a `const` type parameter is in the ast, even where it's not allowed (ex. on an interface)
-    "const" if rest.starts_with("can only appear on a type parameter") => false,
-    "accessor" => true,
-    // the ast has both modifiers when they can't be used together (ex. `static abstract`)
-    // and formatting fixes the order of the modifiers
-    _ => !rest.starts_with("cannot be used with") && !rest.starts_with("must precede"),
-  }
+  !is_harmless_error(&diagnostic.message)
 }
 
 /// Options used when parsing, which a program parsed elsewhere should also use.
