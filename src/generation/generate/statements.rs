@@ -726,6 +726,7 @@ pub(super) fn gen_class_or_object_method<'a>(node: ClassOrObjectMethod<'a>, cont
   let mut items = PrintItems::new(context.arena);
   if let Some(decorators) = node.decorators {
     items.extend(gen_decl_decorators(decorators, context));
+    items.extend(gen_line_breaking_comments_in_modifiers(node.node, decorators, node.key, context));
   }
 
   let start_header_lsil = LineStartIndentLevel::new("methodStartHeader");

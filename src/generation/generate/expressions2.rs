@@ -687,6 +687,11 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
     return false;
   }
 
+  // keep for `for (var a = (b in c);;) {}` because an `in` there starts a for in statement
+  if is_in_operator_in_for_init(node, context) {
+    return false;
+  }
+
   // keep when there is a JSDoc because it could be a type assertion or satisfies
   for c in node.leading_comments_fast(context.program) {
     if c.kind == CommentKind::Block && c.text.starts_with('*') {
@@ -796,6 +801,24 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
       }
     }
     matches!(expr, Expression::AssignmentExpression(_) | Expression::UpdateExpression(_)) && starts_like_block_or_declaration(expr, context)
+  }
+
+  fn is_in_operator_in_for_init<'a>(node: &'a ParenthesizedExpression<'a>, context: &Context<'a>) -> bool {
+    let program = context.program;
+    for ancestor in node.into_node().ancestors(program) {
+      match ancestor {
+        Node::ForStatement(stmt) => {
+          return stmt.init.as_ref().is_some_and(|init| init.range().contains(&node.range()))
+            && node.tokens_fast(program).iter().any(|token| token.kind == TokenKind::In);
+        }
+        // these surround the node with something else that allows an `in`
+        Node::FunctionBody(_) | Node::Class(_) => return false,
+        // an outer paren expression keeps its parens for the same reason
+        Node::ParenthesizedExpression(_) => return false,
+        _ => {}
+      }
+    }
+    false
   }
 
   /// Gets if the node is a member expression that isn't a property of `super` (swc's `MemberExpr`).

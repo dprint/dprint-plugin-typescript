@@ -1,0 +1,73 @@
+== should move the comments between modifiers before them when one ends the line ==
+class A {
+    static // 1
+    async foo() {}
+
+    static /* 2 */ // 3
+    async *foo() {}
+
+    static /*
+    4 */ async foo() {}
+
+    static // 5
+    get foo() {}
+
+    @dec static // 6
+    async foo() {}
+
+    // 7
+    static // 8
+    async [foo]() {}
+
+    static // 9
+    accessor foo = 1;
+}
+
+[expect]
+class A {
+    // 1
+    static async foo() {}
+
+    /* 2 */
+    // 3
+    static async *foo() {}
+
+    /*
+    4 */
+    static async foo() {}
+
+    // 5
+    static get foo() {}
+
+    @dec // 6
+    static async foo() {}
+
+    // 7
+    // 8
+    static async [foo]() {}
+
+    // 9
+    static accessor foo = 1;
+}
+
+== should not move the comments when there is no line break or modifier after them ==
+class A {
+    static /* 1 */ async foo() {}
+
+    static // 2
+    foo() {}
+
+    static // 3
+    foo = 1;
+}
+
+[expect]
+class A {
+    static async /* 1 */ foo() {}
+
+    static // 2
+    foo() {}
+
+    static // 3
+    foo = 1;
+}

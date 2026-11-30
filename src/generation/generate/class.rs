@@ -201,6 +201,7 @@ pub(super) struct GenClassPropCommon<'a> {
 pub(super) fn gen_class_prop_common<'a>(node: GenClassPropCommon<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
   items.extend(gen_decl_decorators(node.decorators, context));
+  items.extend(gen_line_breaking_comments_in_modifiers(node.original, node.decorators, node.key, context));
   if node.is_declare {
     items.push_sc(sc!("declare "));
   }
@@ -461,6 +462,42 @@ fn get_ident_text<'a>(name: &'a str, node: &impl SourceRanged, context: &Context
   } else {
     name
   }
+}
+
+/// Generates the comments between the modifiers of a class member when one of them ends the line
+/// (ex. `static // c\nasync a() {}`). These go before the modifiers because a line break after
+/// a modifier like `async` changes it to be the name of a property.
+pub(super) fn gen_line_breaking_comments_in_modifiers<'a>(
+  node: Node<'a>,
+  decorators: &'a [Decorator<'a>],
+  key: Node<'a>,
+  context: &mut Context<'a>,
+) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
+  let program = context.program;
+  let start = decorators
+    .last()
+    .map(|d| d.end())
+    .filter(|end| *end <= key.start())
+    .unwrap_or_else(|| node.start());
+  let tokens = SourceRange::new(start, key.start()).tokens_fast(program);
+  let modifier_count = tokens.iter().take_while(|t| t.kind != TokenKind::LBrack && t.kind != TokenKind::Star).count();
+  if modifier_count < 2 {
+    return items;
+  }
+  let comments = tokens[1..modifier_count]
+    .iter()
+    .flat_map(|token| token.leading_comments_fast(program))
+    .filter(|comment| !context.has_handled_comment(comment))
+    .collect::<Vec<_>>();
+  let has_line_break = comments
+    .iter()
+    .any(|c| c.kind == CommentKind::Line || c.start_line_fast(program) != c.end_line_fast(program));
+  if has_line_break {
+    items.extend(gen_comments_as_statements(comments.into_iter(), None, context));
+    items.push_signal(Signal::NewLine);
+  }
+  items
 }
 
 /// Errors when a class member has a modifier that's not allowed and that oxc doesn't have an

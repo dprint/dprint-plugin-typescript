@@ -155,7 +155,7 @@ pub fn is_unsupported_syntax_error(diagnostic: &oxc_diagnostics::OxcDiagnostic) 
     "'implements' list cannot be empty",
     // `interface A extends B() {}` becomes `interface A extends this {}`
     "An interface can only extend an identifier/qualified-name with optional type arguments",
-    // an escaped keyword loses its escapes (ex. `await a` becomes `await a`), which
+    // an escaped keyword loses its escapes (ex. `aw\u0061it a` becomes `await a`), which
     // changes what the code means
     "Keywords cannot contain escape characters",
     "Cannot use `yield` as an identifier in a generator context",
