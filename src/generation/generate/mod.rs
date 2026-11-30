@@ -641,10 +641,19 @@ pub(super) fn is_jsx_text_generated_as_is<'a>(node: Node<'a>, context: &Context<
 /// keeps its parens when it's not an identifier (ex. `(x as T) = 1` or `({}.x) = 1`)
 /// since the code might otherwise be invalid. oxc doesn't keep these parens in the ast.
 pub(super) fn gen_assignment_target<'a>(target: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  if !keeps_assignment_target_parens(target, context) {
+  let parens_range = get_range_with_surrounding_parens(&target, context);
+  if parens_range == target.range() {
     return gen_node(target, context);
   }
-  gen_assignment_target_in_parens(target, context)
+  let mut items = if keeps_assignment_target_parens(target, context) {
+    gen_assignment_target_in_parens(target, context)
+  } else {
+    gen_node(target, context)
+  };
+  // the comments after the parens go after the target instead of after the next token (ex. the operator)
+  let trailing_comments = context.comments.trailing_comments_with_previous(parens_range.end);
+  items.extend(gen_comments_as_trailing(&parens_range, trailing_comments, context));
+  items
 }
 
 /// Generates an assignment target surrounded in parens.
@@ -710,16 +719,21 @@ pub(super) fn get_destructuring_target_parens_range<'a>(node: Node<'a>, context:
     context.destructuring_target_in_parens_start = None;
     return None;
   }
+  Some(get_range_with_surrounding_parens(&node, context))
+}
+
+/// Gets the range of the node including all the parens around it (ex. `((a.b))`), which
+/// oxc doesn't have in the ast for an assignment target.
+pub(super) fn get_range_with_surrounding_parens<'a>(node: &impl SourceRanged, context: &Context<'a>) -> SourceRange {
   let program = context.program;
   let mut range = node.range();
-  // include all the parens (ex. `((a.b))`)
   while let (Some(previous), Some(next)) = (range.previous_token_fast(program), range.next_token_fast(program))
     && previous.kind == TokenKind::LParen
     && next.kind == TokenKind::RParen
   {
     range = SourceRange::new(previous.start(), next.end());
   }
-  Some(range)
+  range
 }
 
 fn keeps_assignment_target_parens<'a>(target: Node<'a>, context: &Context<'a>) -> bool {

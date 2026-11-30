@@ -788,6 +788,12 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
     let mut expr = &node.expression;
     while let Expression::ParenthesizedExpression(paren_expr) = expr {
       expr = &paren_expr.expression;
+      // the parens around a destructuring assignment are always kept, so these ones aren't needed
+      if let Expression::AssignmentExpression(assign_expr) = &paren_expr.expression
+        && matches!(assign_expr.left, AssignmentTarget::ObjectAssignmentTarget(_))
+      {
+        return false;
+      }
     }
     matches!(expr, Expression::AssignmentExpression(_) | Expression::UpdateExpression(_)) && starts_like_block_or_declaration(expr, context)
   }
@@ -1453,7 +1459,9 @@ pub(super) fn gen_update_expr<'a>(node: &'a UpdateExpression<'a>, context: &mut 
     if !matches!(
       argument,
       SimpleAssignmentTarget::TSAsExpression(_) | SimpleAssignmentTarget::TSSatisfiesExpression(_) | SimpleAssignmentTarget::TSTypeAssertion(_)
-    ) && !(has_surrounding_paren_tokens(argument_node, context) && starts_like_block_or_declaration(&argument_node, context))
+    ) && !(has_surrounding_paren_tokens(argument_node, context)
+      // the operator can't go on the line after a comment in the parens (ex. `(a // comment\n)++`)
+      && (starts_like_block_or_declaration(&argument_node, context) || node_helpers::has_surrounding_different_line_comments(argument_node, context.program)))
     {
       return gen_node(argument_node, context);
     }

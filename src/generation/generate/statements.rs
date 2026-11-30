@@ -1347,7 +1347,7 @@ pub(super) fn gen_for_in_stmt<'a>(node: &'a ForInStatement<'a>, context: &mut Co
   items.push_info(start_header_ln);
   items.push_info(start_header_lsil);
   items.push_sc(sc!("for"));
-  let inner_header_range = SourceRange::new(node.left.start(), node.right.end());
+  let inner_header_range = SourceRange::new(get_for_left_start(&node.left, context), node.right.end());
   let open_paren_token = context.token_finder.get_previous_token_if_open_paren(&inner_header_range);
   if use_space_after_keyword(context.config.for_in_statement_space_after_for_keyword, open_paren_token, context) {
     items.push_space();
@@ -1400,6 +1400,15 @@ pub(super) fn gen_for_in_stmt<'a>(node: &'a ForInStatement<'a>, context: &mut Co
   items
 }
 
+/// Gets the start of the left side of a for in or for of statement, which is the start of the
+/// parens around an assignment target (ex. `for ((a) of b) {}`) since oxc doesn't have a node for them.
+fn get_for_left_start<'a>(left: &'a ForStatementLeft<'a>, context: &Context<'a>) -> SourcePos {
+  match left {
+    ForStatementLeft::VariableDeclaration(decl) => decl.start(),
+    left => get_range_with_surrounding_parens(left, context).start,
+  }
+}
+
 pub(super) fn gen_for_of_stmt<'a>(node: &'a ForOfStatement<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let start_header_ln = LineNumber::new("startHeader");
   let start_header_lsil = LineStartIndentLevel::new("startHeader");
@@ -1420,7 +1429,7 @@ pub(super) fn gen_for_of_stmt<'a>(node: &'a ForOfStatement<'a>, context: &mut Co
     items.push_space();
     items.push_sc(sc!("await"));
   }
-  let inner_header_range = SourceRange::new(node.left.start(), node.right.end());
+  let inner_header_range = SourceRange::new(get_for_left_start(&node.left, context), node.right.end());
   let open_paren_token = context.token_finder.get_previous_token_if_open_paren(&inner_header_range);
   if use_space_after_keyword(context.config.for_of_statement_space_after_for_keyword, open_paren_token, context) {
     items.push_space();

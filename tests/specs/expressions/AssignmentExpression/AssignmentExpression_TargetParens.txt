@@ -172,3 +172,27 @@ for ([(/* 1 */ a.b)] of c) {}
     (a . b),
     (c.d),
 ] = y;
+
+== should remove the extra parens around a destructuring assignment ==
+(({ a } = b));
+((({ a } = b)));
+x = (({ a } = b));
+
+[expect]
+({ a } = b);
+({ a } = b);
+x = ({ a } = b);
+
+== should keep a comment after the parens before the operator ==
+(a) /* 1 */ = 1;
+(a.b) /* 2 */ = 1;
+(a.b) // 3
++= 1;
+for ((a) /* 4 */ of b) {}
+
+[expect]
+a /* 1 */ = 1;
+(a.b) /* 2 */ = 1;
+(a.b) // 3
+ += 1;
+for (a /* 4 */ of b) {}
