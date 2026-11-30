@@ -24,6 +24,7 @@ pub(super) fn gen_class_method<'a>(node: &'a MethodDefinition<'a>, context: &mut
       is_generator: func.generator,
       is_optional: node.optional,
       is_override: node.r#override,
+      is_readonly: is_readonly_accessor(node, context),
       computed: node.key.is_computed(),
       key: (&node.key).into_node(),
       type_params: func.type_parameters.as_ref().map(|x| x.into_node()),
@@ -457,4 +458,15 @@ fn get_ident_text<'a>(name: &'a str, node: &impl SourceRanged, context: &Context
   } else {
     name
   }
+}
+
+/// Gets if a getter or setter has a `readonly` modifier, which isn't allowed, but
+/// oxc doesn't have an error for it or store it in the ast.
+fn is_readonly_accessor<'a>(node: &'a MethodDefinition<'a>, context: &Context<'a>) -> bool {
+  if !matches!(node.kind, MethodDefinitionKind::Get | MethodDefinitionKind::Set) {
+    return false;
+  }
+  let start = node.decorators.last().map(|d| d.end()).unwrap_or_else(|| node.start());
+  let modifiers_range = SourceRange::new(start, node.key.start());
+  modifiers_range.tokens_fast(context.program).iter().any(|t| t.kind == TokenKind::Readonly)
 }

@@ -647,6 +647,7 @@ pub(super) fn gen_method_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Co
       is_async: function.r#async,
       is_abstract: false,
       is_override: false,
+      is_readonly: false,
       kind: ClassOrObjectMethodKind::Method,
       is_generator: function.generator,
       is_optional: false,
@@ -673,6 +674,7 @@ pub(super) struct ClassOrObjectMethod<'a> {
   pub(super) is_generator: bool,
   pub(super) is_optional: bool,
   pub(super) is_override: bool,
+  pub(super) is_readonly: bool,
   pub(super) key: Node<'a>,
   /// Whether the key is computed (ex. `[a]() {}`), which needs brackets around it.
   pub(super) computed: bool,
@@ -731,6 +733,9 @@ pub(super) fn gen_class_or_object_method<'a>(node: ClassOrObjectMethod<'a>, cont
   }
   if node.is_override {
     items.push_sc(sc!("override "));
+  }
+  if node.is_readonly {
+    items.push_sc(sc!("readonly "));
   }
   if node.is_async {
     items.push_sc(sc!("async "));

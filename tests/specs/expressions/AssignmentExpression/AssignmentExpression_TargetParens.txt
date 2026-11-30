@@ -108,3 +108,67 @@ x => ({}.a = 1);
 [expect]
 (x => (({}.a) = 1));
 (x => ({}.a = 1));
+
+== should keep the comments in the parens within a destructuring assignment ==
+[(/* 1 */ a.b)] = c;
+[(a.b /* 1 */)] = c;
+[/* 0 */ (/* 1 */ a.b /* 2 */), d] = y;
+[...(/* 1 */ a.b)] = y;
+({ a: (/* 1 */ b.c /* 2 */), d: (/* 3 */ e.f) = 2 } = y);
+[(/* 1 */ a.b), , c] = d;
+for ([(/* 1 */ a.b)] of c) {}
+
+[expect]
+[(/* 1 */ a.b)] = c;
+[(a.b /* 1 */)] = c;
+[/* 0 */ (/* 1 */ a.b /* 2 */), d] = y;
+[...(/* 1 */ a.b)] = y;
+({ a: (/* 1 */ b.c /* 2 */), d: (/* 3 */ e.f) = 2 } = y);
+[(/* 1 */ a.b), , c] = d;
+for ([(/* 1 */ a.b)] of c) {}
+
+== should keep the line comments in the parens within a destructuring assignment ==
+[(// 1
+    a.b), c] = y;
+[
+    (
+        // 2
+        a.b
+        // 3
+    ),
+    c,
+
+    (d.e),
+] = y;
+
+[expect]
+[
+    ( // 1
+        a.b
+    ),
+    c,
+] = y;
+[
+    (
+        // 2
+        a.b
+        // 3
+    ),
+    c,
+
+    (d.e),
+] = y;
+
+== should keep an ignored destructuring target as is ==
+[
+    // dprint-ignore
+    (a . b),
+    (c . d),
+] = y;
+
+[expect]
+[
+    // dprint-ignore
+    (a . b),
+    (c.d),
+] = y;

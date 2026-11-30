@@ -141,8 +141,35 @@ pub fn is_unsupported_syntax_error(diagnostic: &oxc_diagnostics::OxcDiagnostic) 
     "Encountered diff marker",
     // `{ a = 1 }` in an object literal, which loses the initializer
     "Invalid assignment in object literal",
+    // these ones drop a modifier or keyword
+    "Accessibility modifier already seen",
+    "A 'declare' modifier cannot be used with an import declaration",
+    "An 'accessor' property cannot be declared optional",
+    "A class member cannot have the 'const' keyword",
+    // these ones drop a heritage clause or some of its types
+    "'extends' clause already seen",
+    "'implements' clause already seen",
+    "Classes can only extend a single class",
+    "Interface declaration cannot have 'implements' clause",
   ];
-  UNSUPPORTED_MESSAGE_PREFIXES.iter().any(|prefix| diagnostic.message.starts_with(prefix))
+  let message = &diagnostic.message;
+  UNSUPPORTED_MESSAGE_PREFIXES.iter().any(|prefix| message.starts_with(prefix)) || is_dropped_modifier_message(message)
+}
+
+/// Gets if the message is for a modifier that's not allowed (ex. `'declare' modifier
+/// cannot be used here.`), which the parser drops from the ast.
+fn is_dropped_modifier_message(message: &str) -> bool {
+  let Some((modifier, rest)) = message.strip_prefix('\'').and_then(|text| text.split_once("' modifier ")) else {
+    return false;
+  };
+  match modifier {
+    // a `const` type parameter is in the ast
+    "const" => false,
+    "accessor" => true,
+    // the ast has both modifiers when they can't be used together (ex. `static abstract`)
+    // and formatting fixes the order of the modifiers
+    _ => !rest.starts_with("cannot be used with") && !rest.starts_with("must precede"),
+  }
 }
 
 /// Options used when parsing, which a program parsed elsewhere should also use.

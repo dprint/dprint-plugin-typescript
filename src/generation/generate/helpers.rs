@@ -1487,15 +1487,18 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
           ListBlankLines::Remove if !maintain_line_breaks => None,
           // the line breaks are maintained based on the lines span even when the blank lines aren't
           ListBlankLines::Remove | ListBlankLines::Maintain => match &value {
-            NodeOrSeparator::Node(node) => Some(ir_helpers::LinesSpan {
-              start_line: node.start_line_with_comments(context),
-              end_line: if maintain_line_breaks && is_comma_on_later_line(*node, context) {
-                // maintain the line break before a comma at the start of a line
-                node.end_line_fast(context.program)
-              } else {
-                node.end_line_with_comments(context)
-              },
-            }),
+            NodeOrSeparator::Node(node) => {
+              let range = get_destructuring_target_parens_range(*node, context).unwrap_or_else(|| node.range());
+              Some(ir_helpers::LinesSpan {
+                start_line: range.start_line_with_comments(context),
+                end_line: if maintain_line_breaks && is_comma_on_later_line(*node, context) {
+                  // maintain the line break before a comma at the start of a line
+                  range.end_line_fast(context.program)
+                } else {
+                  range.end_line_with_comments(context)
+                },
+              })
+            }
             // a separator in place of a value (ex. the hole in `[a, , b]`) only has a
             // span when it's necessary for maintaining the line breaks beside it
             NodeOrSeparator::Separator(token) if maintain_line_breaks => Some(ir_helpers::LinesSpan {

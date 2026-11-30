@@ -97,6 +97,9 @@ pub struct Context<'a> {
   /// The start of an object or array in a list being broken out of hugging that ignores
   /// the newline after its open token, as if its `preferSingleLine` was on.
   pub prefer_single_line_value_start: Option<SourcePos>,
+  /// The start of an assignment target within a destructuring assignment whose parens are
+  /// being generated (ex. `a.b` in `[(a.b)] = c`).
+  pub destructuring_target_in_parens_start: Option<SourcePos>,
   /// Used for ensuring nodes are parsed in order.
   #[cfg(debug_assertions)]
   pub last_generated_node_pos: SourcePos,
@@ -154,6 +157,7 @@ impl<'a> Context<'a> {
       assignment_arrow_array_body_start: None,
       nested_bin_expr_extra_indent: None,
       prefer_single_line_value_start: None,
+      destructuring_target_in_parens_start: None,
       #[cfg(debug_assertions)]
       last_generated_node_pos: SourcePos::START,
       diagnostics: Vec::new(),

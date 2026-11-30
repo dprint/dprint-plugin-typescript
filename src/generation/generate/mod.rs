@@ -91,6 +91,10 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   context: &mut Context<'a>,
   inner_gen: impl FnOnce(PrintItems<'a>, &mut Context<'a>) -> PrintItems<'a>,
 ) -> PrintItems<'a> {
+  if let Some(range) = get_destructuring_target_parens_range(node, context) {
+    return gen_destructuring_target_in_parens(node, range, context, inner_gen);
+  }
+
   let node_kind = node.kind();
   // eprintln!("Node kind: {:?}", node_kind);
   // eprintln!("Text: {:?}", node.text_fast(context.program));
@@ -149,11 +153,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
     let node_items = gen_file_text_as_is(node_text, node_text_end, TrimLineEnds::No, context);
     items.extend(inner_gen(node_items, context));
   } else {
-    let mut node_items = gen_node_inner(node, context);
-    if is_destructuring_target_with_parens(node, context) {
-      node_items = surround_with_parens(node_items);
-    }
-    items.extend(inner_gen(node_items, context));
+    items.extend(inner_gen(gen_node_inner(node, context), context));
   }
 
   // Get the trailing comments -- This needs to be done based on the parse
@@ -657,13 +657,62 @@ pub(super) fn gen_assignment_target_in_parens<'a>(target: Node<'a>, context: &mu
   new_line_group(generated_items)
 }
 
-/// Gets if the node is an assignment target within a destructuring assignment
-/// (ex. `a.b` in `[(a.b)] = c`) that has parens to keep.
-fn is_destructuring_target_with_parens<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
-  matches!(
-    context.parent(),
+/// Generates an assignment target within a destructuring assignment along with
+/// its parens, which keeps the comments within the parens inside them.
+fn gen_destructuring_target_in_parens<'a>(
+  target: Node<'a>,
+  parens_range: SourceRange,
+  context: &mut Context<'a>,
+  inner_gen: impl FnOnce(PrintItems<'a>, &mut Context<'a>) -> PrintItems<'a>,
+) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
+  let leading_comments = context.comments.leading_comments_with_previous(parens_range.start);
+  let has_ignore_comment = get_has_ignore_comment(&leading_comments, target, context);
+  items.extend(gen_comments_as_leading(&parens_range, leading_comments, context));
+
+  let target_items = if has_ignore_comment {
+    items.push_force_current_line_indentation();
+    gen_file_text_as_is(parens_range.text_fast(context.program), parens_range.end, TrimLineEnds::No, context)
+  } else {
+    context.destructuring_target_in_parens_start = Some(target.start());
+    gen_assignment_target_in_parens(target, context)
+  };
+  items.extend(inner_gen(target_items, context));
+
+  // the parent handles these when it ends at the same position
+  if parens_range.end != context.current_node.end() {
+    let trailing_comments = context.comments.trailing_comments_with_previous(parens_range.end);
+    items.extend(gen_comments_as_trailing(&parens_range, trailing_comments, context));
+  }
+  items
+}
+
+/// Gets the range including the parens to keep when the node is an assignment target
+/// within a destructuring assignment (ex. `(a.b)` in `[(a.b)] = c`).
+pub(super) fn get_destructuring_target_parens_range<'a>(node: Node<'a>, context: &mut Context<'a>) -> Option<SourceRange> {
+  // the current node is the parent at this point
+  if !matches!(
+    context.current_node,
     Node::ArrayAssignmentTarget(_) | Node::AssignmentTargetWithDefault(_) | Node::AssignmentTargetRest(_) | Node::AssignmentTargetPropertyProperty(_)
-  ) && keeps_assignment_target_parens(node, context)
+  ) || !keeps_assignment_target_parens(node, context)
+  {
+    return None;
+  }
+  if context.destructuring_target_in_parens_start == Some(node.start()) {
+    // the parens are being generated
+    context.destructuring_target_in_parens_start = None;
+    return None;
+  }
+  let program = context.program;
+  let mut range = node.range();
+  // include all the parens (ex. `((a.b))`)
+  while let (Some(previous), Some(next)) = (range.previous_token_fast(program), range.next_token_fast(program))
+    && previous.kind == TokenKind::LParen
+    && next.kind == TokenKind::RParen
+  {
+    range = SourceRange::new(previous.start(), next.end());
+  }
+  Some(range)
 }
 
 fn keeps_assignment_target_parens<'a>(target: Node<'a>, context: &Context<'a>) -> bool {
