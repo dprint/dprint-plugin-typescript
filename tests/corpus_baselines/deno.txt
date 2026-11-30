@@ -3,5 +3,3 @@
 #
 # The corpus is that commit with these submodules initialized at the commits it records:
 #   tests/bench/testdata/lsp_benchdata, tests/node_compat/runner/suite, tests/util/std, tests/wpt/suite
-tests/wpt/suite/third_party/test262/test/language/expressions/object/scope-setter-paramsbody-var-close.js
-tests/wpt/suite/third_party/test262/test/language/expressions/object/scope-setter-paramsbody-var-open.js
