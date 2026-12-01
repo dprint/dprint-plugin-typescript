@@ -20,6 +20,8 @@ pub struct Comment<'a> {
   pub end: SourcePos,
   /// Text of the comment without the comment delimiters.
   pub text: &'a str,
+  /// Index of the comment within the comments of the program.
+  pub index: u32,
 }
 
 impl SourceRanged for Comment<'_> {
@@ -46,7 +48,8 @@ impl<'a> CommentContainer<'a> {
   pub fn new(text: &'a str, oxc_comments: &[oxc_ast::ast::Comment], tokens: &[TokenAndSpan]) -> Self {
     let comments = oxc_comments
       .iter()
-      .map(|c| {
+      .enumerate()
+      .map(|(index, c)| {
         let (kind, text) = match c.kind {
           oxc_ast::ast::CommentKind::Line => (CommentKind::Line, &text[c.span.start as usize + 2..c.span.end as usize]),
           // html-like comments (ex. `<!-- comment`), which swc gave the text after the delimiter
@@ -61,11 +64,23 @@ impl<'a> CommentContainer<'a> {
           start: SourcePos::new(c.span.start),
           end: SourcePos::new(c.span.end),
           text,
+          index: index as u32,
         }
       })
       .collect::<Vec<_>>();
     let (leading, trailing) = attach_comments(&comments, tokens);
     Self { comments, leading, trailing }
+  }
+
+  /// Gets the number of comments in the program.
+  #[inline]
+  pub fn len(&self) -> usize {
+    self.comments.len()
+  }
+
+  #[inline]
+  pub fn is_empty(&self) -> bool {
+    self.comments.is_empty()
   }
 
   #[inline]
@@ -303,6 +318,7 @@ mod test {
       start: SourcePos::new(0),
       end: SourcePos::new(4),
       text: " c",
+      index: 0,
     }];
     let zero_len_token = [TokenAndSpan {
       kind: Kind::Semicolon,

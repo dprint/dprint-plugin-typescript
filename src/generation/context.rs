@@ -6,7 +6,6 @@ use dprint_core::formatting::LineNumber;
 use dprint_core::formatting::LineStartIndentLevel;
 use oxc_span::FileExtension;
 use rustc_hash::FxHashMap;
-use rustc_hash::FxHashSet;
 use std::borrow::Cow;
 
 use super::*;
@@ -65,7 +64,7 @@ pub struct Context<'a> {
   pub parent_stack: Stack<Node<'a>>,
   /// Stores whether the parent requires all properties have consistent quoting.
   consistent_quote_props_stack: Stack<bool>,
-  handled_comments: FxHashSet<SourcePos>,
+  handled_comments: HandledComments<'a>,
   stored_ln_ranges: FxHashMap<(SourcePos, SourcePos), (LineNumber, LineNumber)>,
   stored_lsil: FxHashMap<(SourcePos, SourcePos), LineStartIndentLevel>,
   stored_ln: FxHashMap<(SourcePos, SourcePos), LineNumber>,
@@ -139,7 +138,7 @@ impl<'a> Context<'a> {
       current_node,
       parent_stack: Default::default(),
       consistent_quote_props_stack: Default::default(),
-      handled_comments: FxHashSet::default(),
+      handled_comments: HandledComments::new_in(program, arena.bump()),
       stored_ln_ranges: FxHashMap::default(),
       stored_lsil: FxHashMap::default(),
       stored_ln: FxHashMap::default(),
@@ -183,15 +182,15 @@ impl<'a> Context<'a> {
   }
 
   pub fn has_handled_comment(&self, comment: &Comment<'a>) -> bool {
-    self.handled_comments.contains(&comment.start())
+    self.handled_comments.contains(comment)
   }
 
   pub fn mark_comment_handled(&mut self, comment: &Comment<'a>) {
-    self.handled_comments.insert(comment.start());
+    self.handled_comments.insert(comment);
   }
 
   pub fn unmark_comment_handled(&mut self, comment: &Comment<'a>) {
-    self.handled_comments.remove(&comment.start());
+    self.handled_comments.remove(comment);
   }
 
   pub fn store_info_range_for_node(&mut self, node: &impl SourceRanged, lns: (LineNumber, LineNumber)) {

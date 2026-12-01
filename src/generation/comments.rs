@@ -1,3 +1,7 @@
+use dprint_core::formatting::bumpalo;
+use dprint_core::formatting::bumpalo::Bump;
+
+use super::context::BumpVec;
 use crate::ast::*;
 
 pub struct CommentTracker<'a> {
@@ -18,6 +22,9 @@ impl<'a> CommentTracker<'a> {
   /// Gets the leading comments and all previously unhandled comments.
   pub fn leading_comments_with_previous(&mut self, pos: SourcePos) -> CommentsIterator<'a> {
     let comments = self.program.comment_container();
+    if comments.is_empty() {
+      return CommentsIterator::empty(); // avoid going over the tokens
+    }
     let mut iterator = CommentsIterator::empty();
 
     if self.token_index == 0 {
@@ -48,6 +55,9 @@ impl<'a> CommentTracker<'a> {
   /// Gets the trailing comments and all previously unhandled comments
   pub fn trailing_comments_with_previous(&mut self, end: SourcePos) -> CommentsIterator<'a> {
     let comments = self.program.comment_container();
+    if comments.is_empty() {
+      return CommentsIterator::empty(); // avoid going over the tokens
+    }
     let mut iterator = CommentsIterator::empty();
 
     while let Some(token) = self.tokens.get(self.token_index) {
@@ -69,4 +79,41 @@ impl<'a> CommentTracker<'a> {
 
     iterator
   }
+}
+
+/// The comments that were already generated, stored as a bit per comment in the program.
+pub struct HandledComments<'a> {
+  words: BumpVec<'a, u64>,
+}
+
+impl<'a> HandledComments<'a> {
+  pub fn new_in(program: ProgramInfo<'a>, bump: &'a Bump) -> HandledComments<'a> {
+    let words_len = program.comment_container().len().div_ceil(64);
+    HandledComments {
+      words: bumpalo::vec![in bump; 0; words_len],
+    }
+  }
+
+  #[inline]
+  pub fn contains(&self, comment: &Comment<'a>) -> bool {
+    let (word_index, mask) = get_word_index_and_mask(comment);
+    self.words[word_index] & mask != 0
+  }
+
+  #[inline]
+  pub fn insert(&mut self, comment: &Comment<'a>) {
+    let (word_index, mask) = get_word_index_and_mask(comment);
+    self.words[word_index] |= mask;
+  }
+
+  #[inline]
+  pub fn remove(&mut self, comment: &Comment<'a>) {
+    let (word_index, mask) = get_word_index_and_mask(comment);
+    self.words[word_index] &= !mask;
+  }
+}
+
+#[inline]
+fn get_word_index_and_mask(comment: &Comment) -> (usize, u64) {
+  (comment.index as usize / 64, 1 << (comment.index % 64))
 }
