@@ -118,16 +118,11 @@ pub fn format_parsed_source(options: FormatParsedSourceOptions) -> Result<Option
     external_formatter,
     arena_pool,
   } = options;
+  if super::utils::file_text_has_ignore_comment(source.text(), &config.ignore_file_comment_text) {
+    return Ok(None);
+  }
   let arena = create_arena(arena_pool);
-  source.with_program(|program, tokens| {
-    format_program(FormatProgramOptions {
-      program,
-      tokens,
-      config,
-      external_formatter,
-      arena: &arena,
-    })
-  })
+  source.with_program(|program, tokens| inner_format_program(&arena, program, tokens, config, external_formatter))
 }
 
 pub struct FormatProgramOptions<'a> {
@@ -164,7 +159,7 @@ pub fn format_program(options: FormatProgramOptions) -> Result<Option<String>> {
     external_formatter,
     arena,
   } = options;
-  if !program.source_text.is_empty() && tokens.is_empty() && !program.body.is_empty() {
+  if !program.source_text.is_empty() && tokens.is_empty() && (!program.body.is_empty() || !program.directives.is_empty()) {
     return Err("The tokens must be collected in order to format a program.".into());
   }
   if super::utils::file_text_has_ignore_comment(program.source_text, &config.ignore_file_comment_text) {

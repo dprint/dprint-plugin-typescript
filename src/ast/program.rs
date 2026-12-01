@@ -2,6 +2,8 @@ use oxc_ast::AstKind;
 use oxc_ast::ast::Program;
 use oxc_ast_visit::Visit;
 use oxc_span::SourceType;
+use oxc_syntax::node::NodeId;
+use rustc_hash::FxHashMap;
 
 use super::CommentContainer;
 use super::Node;
@@ -20,12 +22,22 @@ pub struct ProgramData<'a> {
   tokens: TokenContainer,
   comments: CommentContainer<'a>,
   parents: Vec<Option<Node<'a>>>,
+  children: Option<FxHashMap<NodeId, Vec<Node<'a>>>>,
   decorator_starts: Vec<SourcePos>,
 }
 
 impl<'a> ProgramData<'a> {
   /// Creates the data for a program that was parsed with tokens.
   pub fn new(program: &'a Program<'a>, tokens: &[oxc_parser::Token]) -> Self {
+    Self::build(program, tokens, false)
+  }
+
+  /// Creates the data for a program along with a child lookup map for range formatting.
+  pub fn new_with_children(program: &'a Program<'a>, tokens: &[oxc_parser::Token]) -> Self {
+    Self::build(program, tokens, true)
+  }
+
+  fn build(program: &'a Program<'a>, tokens: &[oxc_parser::Token], collect_children: bool) -> Self {
     let text = program.source_text;
     let tokens = TokenContainer::new(tokens, program.hashbang.as_ref().map(|h| h.span));
     let comments = CommentContainer::new(text, &program.comments, tokens.tokens());
@@ -33,9 +45,15 @@ impl<'a> ProgramData<'a> {
       stack: Vec::with_capacity(32),
       // there's rarely more nodes than this, so this usually only allocates once
       parents: Vec::with_capacity(tokens.tokens().len() * 3 / 2 + 16),
+      children: collect_children.then(FxHashMap::default),
       decorator_starts: Vec::new(),
     };
     parent_collector.visit_program(program);
+    if let Some(children_map) = &mut parent_collector.children {
+      for children in children_map.values_mut() {
+        children.sort_by_key(|child| (child.start(), std::cmp::Reverse(child.end())));
+      }
+    }
     // these are looked up by position
     parent_collector.decorator_starts.sort_unstable();
     Self {
@@ -44,6 +62,7 @@ impl<'a> ProgramData<'a> {
       tokens,
       comments,
       parents: parent_collector.parents,
+      children: parent_collector.children,
       decorator_starts: parent_collector.decorator_starts,
     }
   }
@@ -112,17 +131,14 @@ impl<'a> ProgramInfo<'a> {
 
   /// Gets the children of the provided node in source order.
   ///
-  /// Note that this visits every node, so it should only be used sparingly.
-  pub fn children(&self, node: Node<'a>) -> Vec<Node<'a>> {
-    let mut collector = ChildrenCollector {
-      program: *self,
-      node,
-      children: Vec::new(),
-    };
-    collector.visit_program(self.data.program);
-    let mut children = collector.children;
-    children.sort_by_key(|child| (child.start(), std::cmp::Reverse(child.end())));
-    children
+  /// Requires the [`ProgramData`] to have been created with [`ProgramData::new_with_children`].
+  pub fn children(&self, node: Node<'a>) -> &'a [Node<'a>] {
+    let map = self
+      .data
+      .children
+      .as_ref()
+      .expect("ProgramData::new_with_children must be used to access children");
+    map.get(&node.node_id()).map(|children| children.as_slice()).unwrap_or(&[])
   }
 }
 
@@ -143,6 +159,7 @@ impl SourceRanged for ProgramInfo<'_> {
 struct ParentCollector<'a> {
   stack: Vec<Node<'a>>,
   parents: Vec<Option<Node<'a>>>,
+  children: Option<FxHashMap<NodeId, Vec<Node<'a>>>>,
   decorator_starts: Vec<SourcePos>,
 }
 
@@ -152,7 +169,11 @@ impl<'a> Visit<'a> for ParentCollector<'a> {
     if self.parents.len() <= index {
       self.parents.resize(index + 1, None);
     }
-    self.parents[index] = self.stack.last().copied();
+    let parent = self.stack.last().copied();
+    self.parents[index] = parent;
+    if let (Some(children), Some(parent)) = (&mut self.children, parent) {
+      children.entry(parent.node_id()).or_default().push(kind);
+    }
     if let AstKind::Decorator(decorator) = kind {
       self.decorator_starts.push(SourcePos::new(decorator.span.start));
     }
@@ -161,19 +182,5 @@ impl<'a> Visit<'a> for ParentCollector<'a> {
 
   fn leave_node(&mut self, _kind: AstKind<'a>) {
     self.stack.pop();
-  }
-}
-
-struct ChildrenCollector<'a> {
-  program: ProgramInfo<'a>,
-  node: Node<'a>,
-  children: Vec<Node<'a>>,
-}
-
-impl<'a> Visit<'a> for ChildrenCollector<'a> {
-  fn enter_node(&mut self, kind: AstKind<'a>) {
-    if self.program.parent(kind).is_some_and(|parent| parent.node_id() == self.node.node_id()) {
-      self.children.push(kind);
-    }
   }
 }

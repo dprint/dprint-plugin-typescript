@@ -153,7 +153,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
 /// Provides the program info of the parsed source to the closure.
 fn with_program_info<R>(parsed_source: &ParsedSource, f: impl for<'a> FnOnce(ProgramInfo<'a>) -> R) -> R {
   parsed_source.with_program(|program, tokens| {
-    let data = ProgramData::new(program, tokens);
+    let data = ProgramData::new_with_children(program, tokens);
     f(ProgramInfo::new(&data))
   })
 }
@@ -623,14 +623,18 @@ fn inner_range(program: ProgramInfo, text: &str, node: Node, members: &[Member])
 /// Gets the children of a node, skipping what formatting adds and removes: parentheses (ex. around
 /// multi-line JSX) and whitespace-only JSX text.
 fn child_nodes<'a>(node: Node<'a>, program: ProgramInfo<'a>) -> Vec<Node<'a>> {
-  let mut children = program.children(node);
-  children.retain(|child| !matches!(child, Node::JSXText(text) if text.text_fast(program).trim().is_empty()));
-  for child in &mut children {
-    while let Node::ParenthesizedExpression(paren) = child {
-      *child = (&paren.expression).into_node();
-    }
-  }
-  children
+  program
+    .children(node)
+    .iter()
+    .copied()
+    .filter(|child| !matches!(child, Node::JSXText(text) if text.text_fast(program).trim().is_empty()))
+    .map(|mut child| {
+      while let Node::ParenthesizedExpression(paren) = child {
+        child = (&paren.expression).into_node();
+      }
+      child
+    })
+    .collect()
 }
 
 /// Gets the comments before a member, which are the ones after the token before it or before the

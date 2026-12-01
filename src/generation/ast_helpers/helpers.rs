@@ -7,18 +7,11 @@ use crate::ast::*;
 pub fn contains_line_or_multiline_comment<'a>(node: Node<'a>, program: ProgramInfo<'a>) -> bool {
   let tokens = node.tokens_fast(program);
   let comments = program.comment_container();
-  for (i, token) in tokens.iter().enumerate() {
-    if i > 0 {
-      let mut leading_comments = comments.leading_comments(token.start());
-      if leading_comments.any(|c| c.kind == CommentKind::Line || c.text.contains('\n')) {
-        return true;
-      }
-    }
-    if i < tokens.len() - 1 {
-      let mut trailing_comments = comments.trailing_comments(token.start());
-      if trailing_comments.any(|c| c.kind == CommentKind::Line || c.text.contains('\n')) {
-        return true;
-      }
+  // every comment between consecutive tokens is attached as a leading comment of the later token
+  for token in tokens.iter().skip(1) {
+    let mut leading_comments = comments.leading_comments(token.start());
+    if leading_comments.any(|c| c.kind == CommentKind::Line || c.text.contains('\n')) {
+      return true;
     }
   }
   false

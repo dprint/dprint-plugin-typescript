@@ -185,7 +185,7 @@ fn main() {
         let spec_config: ConfigKeyMap = serde_json::from_value(_spec_config.clone().into()).unwrap();
         let config_result = resolve_config(spec_config, &global_config);
         ensure_no_diagnostics(&config_result.diagnostics);
-        return serde_json::to_string(&trace_file(_file_name, _file_text, &config_result.config)).unwrap();
+        serde_json::to_string(&trace_file(_file_name, _file_text, &config_result.config)).unwrap()
       }
 
       #[cfg(not(feature = "tracing"))]

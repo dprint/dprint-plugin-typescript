@@ -405,35 +405,13 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
 
 pub(super) fn gen_as_expr<'a>(node: &'a TSAsExpression<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   // `as const` is an as expression with a `const` type reference in oxc
-  gen_as_expr_like(
-    AsExprLike {
-      expr: (&node.expression).into_node(),
-      type_ann: (&node.type_annotation).into_node(),
-    },
-    context,
-  )
-}
-
-pub(super) struct AsExprLike<'a> {
-  pub(super) expr: Node<'a>,
-  pub(super) type_ann: Node<'a>,
-}
-
-pub(super) fn gen_as_expr_like<'a>(node: AsExprLike<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let mut items = gen_node(node.expr, context);
-  // todo: remove this condition once https://github.com/swc-project/swc/issues/6238 is fixed
-  let is_as = node
-    .expr
-    .next_token_fast(context.program)
-    .map(|t| t.text_fast(context.program) == "as")
-    .unwrap_or_default();
-  if is_as {
-    items.push_sc(sc!(" as"));
-  } else {
-    items.push_sc(sc!(" satisfies"));
-  }
+  let mut items = gen_node((&node.expression).into_node(), context);
+  items.push_sc(sc!(" as"));
   items.push_signal(Signal::SpaceIfNotTrailing);
-  items.push_condition(conditions::with_indent_if_start_of_line_indented(gen_node(node.type_ann, context)));
+  items.push_condition(conditions::with_indent_if_start_of_line_indented(gen_node(
+    (&node.type_annotation).into_node(),
+    context,
+  )));
   items
 }
 
@@ -1095,7 +1073,7 @@ pub(super) fn gen_class_expr<'a>(node: &'a Class<'a>, context: &mut Context<'a>)
   let items = gen_class_decl_or_expr(
     ClassDeclOrExpr {
       node: node.into_node(),
-      member_node: node.into_node(),
+      member_node: (&node.body).into_node(),
       decorators: &node.decorators,
       is_class_decl,
       is_declare: false,

@@ -61,19 +61,20 @@ fn parse_source_type_inner(specifier: Arc<str>, text: Arc<str>, source_type: Sou
     }
   });
 
-  let diagnostics = if diagnostics.is_empty() {
+  let diagnostics = if diagnostics.is_empty() && !is_fatal {
     Vec::new()
   } else {
-    let diagnostics = diagnostics
-      .into_iter()
-      .filter(|d| d.severity == oxc_diagnostics::Severity::Error)
-      .collect::<Vec<_>>();
+    let (diagnostics, other_diagnostics): (Vec<_>, Vec<_>) = diagnostics.into_iter().partition(|d| d.severity == oxc_diagnostics::Severity::Error);
     let text_info = SourceTextInfo::new(text.clone());
     let to_parse_diagnostic = |d: oxc_diagnostics::OxcDiagnostic| ParseDiagnostic::from_oxc_diagnostic(d, &specifier, text_info.clone());
     // when the parser dropped some of the text while recovering, all the
     // diagnostics are shown since it's not known which one caused it
     if is_fatal || loses_text {
-      return Err(ParseDiagnosticsError(diagnostics.into_iter().map(to_parse_diagnostic).collect()).into());
+      let reported = if !diagnostics.is_empty() { diagnostics } else { other_diagnostics };
+      if reported.is_empty() {
+        return Err(format!("Failed to parse {}.", specifier).into());
+      }
+      return Err(ParseDiagnosticsError(reported.into_iter().map(to_parse_diagnostic).collect()).into());
     }
     // these ones mean the ast no longer represents the original text
     let (unsupported, diagnostics) = diagnostics.into_iter().partition::<Vec<_>, _>(is_unsupported_syntax_error);

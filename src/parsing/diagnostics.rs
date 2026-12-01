@@ -72,12 +72,12 @@ impl ParseDiagnostic {
     }
   }
 
-  /// Ensures the range is within the text before using it to index into the text.
+  /// Ensures the range is within the text and on UTF-8 char boundaries before using it to index into the text.
   fn clamped_range(&self) -> SourceRange {
-    let text_range = self.0.text_info.range();
-    let start = self.0.range.start.clamp(text_range.start, text_range.end);
-    let end = self.0.range.end.clamp(start, text_range.end);
-    SourceRange::new(start, end)
+    let text = self.0.text_info.text_str();
+    let start = text.floor_char_boundary(self.0.range.start.as_index().min(text.len()));
+    let end = text.ceil_char_boundary(self.0.range.end.as_index().clamp(start, text.len()));
+    SourceRange::new(SourcePos::from_index(start), SourcePos::from_index(end))
   }
 }
 
@@ -392,6 +392,22 @@ test",
     assert_eq!(
       diagnostic.to_string(),
       concat!("Unexpected eof at file:///test.ts:1:18\n\n", "  const a = '😀' + ;\n", "                  ~")
+    );
+  }
+
+  #[test]
+  fn display_clamps_mid_codepoint_range_to_char_boundaries() {
+    let text_info = text_info("const a = '😀';");
+    let emoji_start = "const a = '".len();
+    let diagnostic = ParseDiagnostic(Box::new(ParseDiagnosticInner {
+      specifier: "file:///test.ts".into(),
+      range: SourceRange::new(SourcePos::from_index(emoji_start + 1), SourcePos::from_index(emoji_start + 2)),
+      message: "Bad char".into(),
+      text_info,
+    }));
+    assert_eq!(
+      diagnostic.to_string(),
+      concat!("Bad char at file:///test.ts:1:12\n\n", "  const a = '😀';\n", "             ~")
     );
   }
 

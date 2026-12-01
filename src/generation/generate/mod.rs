@@ -396,6 +396,9 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       Node::TSTypeQuery(node) => gen_type_query(node, context),
       Node::TSTypeReference(node) => gen_type_reference(node, context),
       Node::TSUnionType(node) => gen_union_type(node, context),
+      Node::JSDocNullableType(node) => gen_jsdoc_nullable_type(node, context),
+      Node::JSDocNonNullableType(node) => gen_jsdoc_non_nullable_type(node, context),
+      Node::JSDocUnknownType(_) => "?".into_print_items(context.arena),
       /* These should never be matched. Return its text if so */
       _ => {
         if cfg!(debug_assertions) {
@@ -781,6 +784,7 @@ pub(super) fn get_class_members<'a>(body: &'a ClassBody<'a>, context: &Context<'
   let mut members = body.body.iter().map(|m| m.into_node()).collect::<Vec<_>>();
   let tokens = body.tokens_fast(context.program);
   let mut empty_members = Vec::new();
+  let mut dummy_allocator = None;
   let mut member_index = 0;
   for token in tokens.iter().filter(|t| t.kind == TokenKind::Semicolon) {
     while member_index < members.len() && members[member_index].end() <= token.start() {
@@ -789,8 +793,11 @@ pub(super) fn get_class_members<'a>(body: &'a ClassBody<'a>, context: &Context<'
     let is_within_member = members.get(member_index).is_some_and(|m| m.start() <= token.start());
     if !is_within_member {
       // this isn't a node in the ast, so it has no parent
-      let mut empty_stmt = <EmptyStatement as oxc_allocator::Dummy>::dummy(&oxc_allocator::Allocator::default());
-      empty_stmt.node_id.set(oxc_syntax::node::NodeId::new(u32::MAX as usize - 1));
+      let allocator = dummy_allocator.get_or_insert_with(oxc_allocator::Allocator::default);
+      let mut empty_stmt = <EmptyStatement as oxc_allocator::Dummy>::dummy(allocator);
+      empty_stmt
+        .node_id
+        .set(oxc_syntax::node::NodeId::new(u32::MAX as usize - 1 - empty_members.len()));
       empty_stmt.span = oxc_span::Span::new(token.start().as_u32(), token.end().as_u32());
       let empty_stmt = context.arena.bump().alloc(empty_stmt);
       empty_members.push((&*empty_stmt).into_node());

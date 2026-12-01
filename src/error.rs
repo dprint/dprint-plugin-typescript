@@ -1,12 +1,8 @@
-use crate::parsing::ParseDiagnostic;
 use crate::parsing::ParseDiagnosticsError;
 
 /// An error that occurred while formatting a file.
 #[derive(Debug, thiserror::Error)]
 pub enum FormatError {
-  /// The source text could not be parsed due to a fatal syntax error.
-  #[error(transparent)]
-  Parse(#[from] ParseDiagnostic),
   /// The source text had one or more syntax errors that prevent formatting.
   #[error(transparent)]
   SyntaxErrors(#[from] ParseDiagnosticsError),

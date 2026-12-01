@@ -146,7 +146,7 @@ fn attach_comments(comments: &[Comment], tokens: &[TokenAndSpan]) -> (CommentMap
   while comment_index < comments.len() {
     let comment_start = comments[comment_index].start;
     // find the token after the comment
-    while token_index < tokens.len() && tokens[token_index].start < comment_start {
+    while token_index < tokens.len() && tokens[token_index].start <= comment_start {
       token_index += 1;
     }
     let next = tokens.get(token_index);
@@ -269,5 +269,38 @@ impl DoubleEndedIterator for CommentsIterator<'_> {
       self.rest.pop();
     }
     Some(comment)
+  }
+}
+
+#[cfg(test)]
+mod test {
+  use oxc_parser::Kind;
+
+  use super::*;
+
+  #[test]
+  fn attach_comments_handles_token_at_comment_start() {
+    let comments = [Comment {
+      kind: CommentKind::Line,
+      start: SourcePos::new(0),
+      end: SourcePos::new(4),
+      text: " c",
+    }];
+    let zero_len_token = [TokenAndSpan {
+      kind: Kind::Semicolon,
+      start: SourcePos::new(0),
+      end: SourcePos::new(0),
+    }];
+    let (_, trailing) = attach_comments(&comments, &zero_len_token);
+    assert_eq!(trailing.ranges.get(&SourcePos::new(0)), Some(&(0, 1)));
+
+    let overlapping_token = [TokenAndSpan {
+      kind: Kind::JSXText,
+      start: SourcePos::new(0),
+      end: SourcePos::new(10),
+    }];
+    let (leading, trailing) = attach_comments(&comments, &overlapping_token);
+    assert!(leading.ranges.is_empty());
+    assert!(trailing.ranges.is_empty());
   }
 }

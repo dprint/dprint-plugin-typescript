@@ -573,7 +573,7 @@ pub(super) fn gen_mapped_type<'a>(node: &'a TSMappedType<'a>, context: &mut Cont
           |context| {
             let mut items = PrintItems::new(context.arena);
             if let Some(name_type) = &node.name_type {
-              // same as gen_as_expr_like with the key and constraint as the expression
+              // same as gen_as_expr with the key and constraint as the expression
               items.extend(gen_mapped_type_param(node, context));
               items.push_sc(sc!(" as"));
               items.push_signal(Signal::SpaceIfNotTrailing);
@@ -673,6 +673,30 @@ pub(super) fn gen_optional_type<'a>(node: &'a TSOptionalType<'a>, context: &mut 
   items
 }
 
+pub(super) fn gen_jsdoc_nullable_type<'a>(node: &'a JSDocNullableType<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
+  if !node.postfix {
+    items.push_sc(sc!("?"));
+  }
+  items.extend(gen_node((&node.type_annotation).into_node(), context));
+  if node.postfix {
+    items.push_sc(sc!("?"));
+  }
+  items
+}
+
+pub(super) fn gen_jsdoc_non_nullable_type<'a>(node: &'a JSDocNonNullableType<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
+  if !node.postfix {
+    items.push_sc(sc!("!"));
+  }
+  items.extend(gen_node((&node.type_annotation).into_node(), context));
+  if node.postfix {
+    items.push_sc(sc!("!"));
+  }
+  items
+}
+
 pub(super) fn gen_qualified_name<'a>(node: &'a TSQualifiedName<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
   items.extend(gen_node((&node.left).into_node(), context));
@@ -731,6 +755,11 @@ pub(super) fn should_skip_parenthesized_type<'a>(node: &'a TSParenthesizedType<'
   if let TSType::TSInferType(infer_type) = &node.type_annotation
     && infer_type.type_parameter.constraint.is_some()
   {
+    return false;
+  }
+
+  // keep for `type A = (?);` because `?` is only parsed as a JSDoc unknown type before closing/separator tokens
+  if matches!(node.type_annotation, TSType::JSDocUnknownType(_)) {
     return false;
   }
 

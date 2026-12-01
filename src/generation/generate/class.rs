@@ -137,14 +137,29 @@ pub(super) fn is_bare_decorator_expr<'a>(expr: &'a Expression<'a>, program: Prog
   }
 }
 
-/// Gets if the paren expr directly follows the `@` of a decorator (ex. `@(a.b)` or `@(a)(b)`).
+/// Gets if the paren expr directly follows the `@` of a decorator and can be skipped
+/// (ex. `@(a.b)`, `@(a)(b)`, or `@(a().b)(c)`), without changing precedence or optional chaining.
 ///
-/// swc didn't keep these parens, so they should always be skipped when generating. The decorator
+/// swc didn't keep these parens, so they should be skipped when generating. The decorator
 /// adds parens back when the expression needs them, and a paren expr directly inside these ones
 /// (ex. `@((a.b))`) should be treated as the decorator's expression (it's skipped when
 /// `is_bare_decorator_expr` is true for its expression).
-pub(super) fn is_decorator_paren_expr<'a>(node: &ParenthesizedExpression<'a>, program: ProgramInfo<'a>) -> bool {
-  node.previous_token_fast(program).is_some_and(|token| token.kind == TokenKind::At)
+pub(super) fn is_decorator_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, program: ProgramInfo<'a>) -> bool {
+  if !node.previous_token_fast(program).is_some_and(|token| token.kind == TokenKind::At) {
+    return false;
+  }
+  match node.into_node().parent(program) {
+    Some(Node::Decorator(_)) => true,
+    Some(Node::CallExpression(_) | Node::StaticMemberExpression(_) | Node::ComputedMemberExpression(_) | Node::PrivateFieldExpression(_)) => matches!(
+      node.expression,
+      Expression::Identifier(_)
+        | Expression::CallExpression(_)
+        | Expression::StaticMemberExpression(_)
+        | Expression::ComputedMemberExpression(_)
+        | Expression::PrivateFieldExpression(_)
+    ),
+    _ => false,
+  }
 }
 
 /// Skips the parens directly after the `@` of a decorator, which swc didn't keep.
@@ -530,7 +545,12 @@ fn is_readonly_accessor<'a>(node: &'a MethodDefinition<'a>, context: &Context<'a
   if !matches!(node.kind, MethodDefinitionKind::Get | MethodDefinitionKind::Set) {
     return false;
   }
-  let start = node.decorators.last().map(|d| d.end()).unwrap_or_else(|| node.start());
+  let start = node
+    .decorators
+    .last()
+    .map(|d| d.end())
+    .filter(|end| *end <= node.key.start())
+    .unwrap_or_else(|| node.start());
   let modifiers_range = SourceRange::new(start, node.key.start());
   modifiers_range.tokens_fast(context.program).iter().any(|t| t.kind == TokenKind::Readonly)
 }

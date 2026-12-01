@@ -3,15 +3,10 @@ use super::*;
 /* declarations */
 
 pub(super) fn gen_class_decl<'a>(node: &'a Class<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  // swc parsed an anonymous default exported class (ex. `export default class {}`)
-  // as a class expression, so keep generating it like one
-  let is_class_decl = node.id.is_some() || !matches!(node.into_node().parent(context.program), Some(Node::ExportDefaultDeclaration(_)));
-  let brace_position = if is_class_decl {
-    context.config.class_declaration_brace_position
-  } else {
-    context.config.class_expression_brace_position
-  };
-  gen_class_decl_or_expr(ClassDeclOrExpr::new(node, is_class_decl, brace_position, context), context)
+  gen_class_decl_or_expr(
+    ClassDeclOrExpr::new(node, true, context.config.class_declaration_brace_position, context),
+    context,
+  )
 }
 
 pub(super) struct ClassDeclOrExpr<'a> {

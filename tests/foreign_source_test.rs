@@ -28,6 +28,18 @@ fn errors_when_the_tokens_were_not_collected() {
   assert_eq!(err.to_string(), "The tokens must be collected in order to format a program.");
 }
 
+#[test]
+fn errors_when_the_tokens_were_not_collected_for_directive_only_file() {
+  let err = format_foreign("\"use strict\";", false).err().unwrap();
+  assert_eq!(err.to_string(), "The tokens must be collected in order to format a program.");
+}
+
+#[test]
+fn formats_hashbang_only_foreign_program() {
+  let result = format_foreign("#!/usr/bin/env node", true).unwrap().unwrap();
+  assert_eq!(result, "#!/usr/bin/env node\n");
+}
+
 /// Parses the text the way another crate would, then formats it.
 fn format_foreign(text: &str, collect_tokens: bool) -> Result<Option<String>, dprint_plugin_typescript::FormatError> {
   let allocator = Allocator::default();

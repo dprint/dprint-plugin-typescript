@@ -158,3 +158,25 @@ class A {
 class A {
     @dec constructor() {}
 }
+
+== should preserve inner parens needed for operator precedence in decorators ==
+@(a + b).c
+@(a + b)()
+@(a ? b : c)()
+@(a?.b)(c)
+@(new A)(b)
+@(a)(b)
+@(a.b).c
+@((a + b))
+class A {}
+
+[expect]
+@((a + b).c)
+@((a + b)())
+@((a ? b : c)())
+@((a?.b)(c))
+@((new A())(b))
+@a(b)
+@a.b.c
+@(a + b)
+class A {}

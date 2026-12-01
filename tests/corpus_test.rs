@@ -270,7 +270,7 @@ fn check_files(files: &[CorpusFile], config: &Configuration, check_tokens: bool)
             report.lost_tokens.push((file.name.clone(), lost_tokens));
           }
           report.slowest.push((elapsed, file.name.clone()));
-          report.slowest.sort_by(|a, b| b.0.cmp(&a.0));
+          report.slowest.sort_by_key(|entry| std::cmp::Reverse(entry.0));
           report.slowest.truncate(5);
         }
       });
