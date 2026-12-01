@@ -1,3 +1,6 @@
+use dprint_core::formatting::Arena;
+use dprint_core::formatting::bumpalo::collections::CollectIn;
+
 use super::*;
 use crate::ast::*;
 
@@ -105,10 +108,10 @@ impl<'a> SourceRanged for TypeParamNode<'a> {
 }
 
 impl<'a> TypeParamNode<'a> {
-  pub fn params(&self) -> Vec<Node<'a>> {
+  pub fn params(&self, arena: &'a Arena) -> BumpVec<'a, Node<'a>> {
     match self {
-      TypeParamNode::Instantiation(node) => node.params.iter().map(|p| p.into_node()).collect(),
-      TypeParamNode::Decl(node) => node.params.iter().map(|p| p.into_node()).collect(),
+      TypeParamNode::Instantiation(node) => node.params.iter().map(|p| p.into_node()).collect_in(arena.bump()),
+      TypeParamNode::Decl(node) => node.params.iter().map(|p| p.into_node()).collect_in(arena.bump()),
     }
   }
 

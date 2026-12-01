@@ -1,14 +1,15 @@
 use super::super::Context;
 use crate::ast::*;
+use crate::generation::context::BumpVec;
 
 pub struct AssignExprItem<'a> {
   pub post_op: Option<&'a TokenAndSpan>,
   pub expr: Node<'a>,
 }
 
-pub fn get_flattened_assign_expr<'a>(node: &'a AssignmentExpression<'a>, context: &mut Context<'a>) -> Vec<AssignExprItem<'a>> {
+pub fn get_flattened_assign_expr<'a>(node: &'a AssignmentExpression<'a>, context: &mut Context<'a>) -> BumpVec<'a, AssignExprItem<'a>> {
   assert_eq!(node.operator, AssignmentOperator::Assign);
-  let mut items = Vec::new();
+  let mut items = BumpVec::new_in(context.arena.bump());
   let mut current_node = Some(node);
   while let Some(node) = current_node.take() {
     let operator_token = context.token_finder.get_first_operator_after(&node.left, node.operator.as_str()).unwrap();

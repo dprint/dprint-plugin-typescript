@@ -20,8 +20,8 @@ pub(super) struct ClassDeclOrExpr<'a> {
   pub type_params: Option<Node<'a>>,
   pub super_class: Option<Node<'a>>,
   pub super_type_params: Option<Node<'a>>,
-  pub implements: Vec<Node<'a>>,
-  pub members: Vec<Node<'a>>,
+  pub implements: BumpVec<'a, Node<'a>>,
+  pub members: BumpVec<'a, Node<'a>>,
   pub brace_position: BracePosition,
 }
 
@@ -39,7 +39,7 @@ impl<'a> ClassDeclOrExpr<'a> {
       type_params: node.type_parameters.as_ref().map(|x| x.into_node()),
       super_class: node.heritage.as_ref().map(|x| (&x.expression).into_node()),
       super_type_params: node.heritage.as_ref().and_then(|x| x.type_arguments.as_ref()).map(|x| x.into_node()),
-      implements: node.implements.iter().map(|x| x.into_node()).collect(),
+      implements: node.implements.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
       members: get_class_members(&node.body, context),
       brace_position,
     }
@@ -229,7 +229,7 @@ pub(super) fn gen_enum_decl<'a>(node: &'a TSEnumDeclaration<'a>, context: &mut C
     GenMemberedBodyOptions {
       // the enum body has the braces of the members
       node: (&node.body).into_node(),
-      members: node.body.members.iter().map(|x| x.into_node()).collect(),
+      members: node.body.members.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
       start_header_lsil: Some(start_header_lsil),
       brace_position: context.config.enum_declaration_brace_position,
       block_padding: context.config.enum_declaration_block_padding,
@@ -331,7 +331,7 @@ pub(super) fn gen_export_named_or_from_decl<'a>(node: ExportNamedOrFromDecl<'a>,
     items.extend(gen_named_import_or_export_specifiers(
       GenNamedImportOrExportSpecifierOptions {
         parent: node.node,
-        specifiers: named_exports.iter().map(|x| x.into_node()).collect(),
+        specifiers: named_exports.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
         force_single_line,
         force_multi_line_specifiers: force_multi_line,
       },
@@ -515,7 +515,8 @@ pub(super) fn gen_import_decl<'a>(node: &'a ImportDeclaration<'a>, context: &mut
   // fill specifiers
   let mut default_import: Option<&'a ImportDefaultSpecifier<'a>> = None;
   let mut namespace_import: Option<&'a ImportNamespaceSpecifier<'a>> = None;
-  let mut named_imports: Vec<&'a ImportSpecifier<'a>> = Vec::with_capacity(node.specifiers.as_ref().map(|s| s.len()).unwrap_or(0));
+  let mut named_imports: BumpVec<'a, &'a ImportSpecifier<'a>> =
+    BumpVec::with_capacity_in(node.specifiers.as_ref().map(|s| s.len()).unwrap_or(0), context.arena.bump());
 
   if let Some(specifiers) = &node.specifiers {
     for specifier in specifiers.iter() {
@@ -581,7 +582,7 @@ pub(super) fn gen_import_decl<'a>(node: &'a ImportDeclaration<'a>, context: &mut
     items.extend(gen_named_import_or_export_specifiers(
       GenNamedImportOrExportSpecifierOptions {
         parent: node.into_node(),
-        specifiers: named_imports.into_iter().map(|x| x.into_node()).collect(),
+        specifiers: named_imports.into_iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
         force_single_line,
         force_multi_line_specifiers: force_multi_line,
       },
@@ -627,7 +628,7 @@ pub(super) fn gen_with_clause<'a>(node: &'a WithClause<'a>, context: &mut Contex
       gen_object_like_node(
         GenObjectLikeNodeOptions {
           node: node.into_node(),
-          members: node.with_entries.iter().map(|x| x.into_node()).collect(),
+          members: node.with_entries.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
           separator: context.config.object_expression_trailing_commas.into(),
           prefer_hanging: context.config.object_expression_prefer_hanging,
           prefer_single_line: context.config.object_expression_prefer_single_line,
@@ -698,7 +699,7 @@ pub(super) fn gen_interface_decl<'a>(node: &'a TSInterfaceDeclaration<'a>, conte
   items.extend(gen_extends_or_implements(
     GenExtendsOrImplementsOptions {
       text: sc!("extends"),
-      type_items: node.extends.iter().map(|x| x.into_node()).collect(),
+      type_items: node.extends.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
       start_header_lsil,
       prefer_hanging: context.config.extends_clause_prefer_hanging,
     },
@@ -824,7 +825,7 @@ pub(super) fn gen_module_or_namespace_decl<'a>(node: ModuleOrNamespaceDecl<'a>, 
                 .iter()
                 .map(|x| x.into_node())
                 .chain(block.body.iter().map(|x| x.into_node()))
-                .collect(),
+                .collect_in(context.arena.bump()),
               start_header_lsil: Some(start_header_lsil),
               brace_position: context.config.module_declaration_brace_position,
               block_padding: context.config.module_declaration_block_padding,
@@ -877,7 +878,7 @@ pub(super) fn gen_type_alias<'a>(node: &'a TSTypeAliasDeclaration<'a>, context: 
 
 pub(super) struct GenNamedImportOrExportSpecifierOptions<'a> {
   pub parent: Node<'a>,
-  pub specifiers: Vec<Node<'a>>,
+  pub specifiers: BumpVec<'a, Node<'a>>,
   pub force_single_line: bool,
   pub force_multi_line_specifiers: bool,
 }

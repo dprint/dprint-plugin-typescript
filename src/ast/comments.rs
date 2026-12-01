@@ -178,12 +178,15 @@ fn attach_comments(comments: &[Comment], tokens: &[TokenAndSpan]) -> (CommentMap
 
 /// An iterator over slices of comments.
 ///
-/// There's usually none or only one slice, so this only allocates for more.
+/// There's usually at most two slices (the trailing comments of a token and the leading
+/// comments of the token after it), so this only allocates for more.
 #[derive(Clone)]
 pub struct CommentsIterator<'a> {
   /// Only empty when there are no more comments.
   first: &'a [Comment<'a>],
-  /// The non-empty slices after the first one.
+  /// The slice after the first one, which is empty when there isn't one.
+  second: &'a [Comment<'a>],
+  /// The non-empty slices after the second one.
   rest: Vec<&'a [Comment<'a>]>,
 }
 
@@ -197,6 +200,7 @@ impl<'a> CommentsIterator<'a> {
   pub fn new(comments: &'a [Comment<'a>]) -> Self {
     Self {
       first: comments,
+      second: &[],
       rest: Vec::new(),
     }
   }
@@ -208,6 +212,8 @@ impl<'a> CommentsIterator<'a> {
     }
     if self.is_empty() {
       self.first = comments;
+    } else if self.second.is_empty() {
+      self.second = comments;
     } else {
       self.rest.push(comments);
     }
@@ -220,7 +226,8 @@ impl<'a> CommentsIterator<'a> {
     if self.is_empty() {
       *self = iterator;
     } else {
-      self.rest.push(iterator.first);
+      self.push_slice(iterator.first);
+      self.push_slice(iterator.second);
       self.rest.extend(iterator.rest);
     }
   }
@@ -233,7 +240,16 @@ impl<'a> CommentsIterator<'a> {
 
   #[inline]
   pub fn peek_last_comment(&self) -> Option<&'a Comment<'a>> {
-    self.rest.last().unwrap_or(&self.first).last()
+    self.last_slice().last()
+  }
+
+  #[inline]
+  fn last_slice(&self) -> &'a [Comment<'a>] {
+    match self.rest.last() {
+      Some(last_slice) => last_slice,
+      None if self.second.is_empty() => self.first,
+      None => self.second,
+    }
   }
 }
 
@@ -244,14 +260,15 @@ impl<'a> Iterator for CommentsIterator<'a> {
   fn next(&mut self) -> Option<Self::Item> {
     let (comment, remaining) = self.first.split_first()?;
     self.first = remaining;
-    if remaining.is_empty() && !self.rest.is_empty() {
-      self.first = self.rest.remove(0);
+    if remaining.is_empty() {
+      self.first = self.second;
+      self.second = if self.rest.is_empty() { &[] } else { self.rest.remove(0) };
     }
     Some(comment)
   }
 
   fn size_hint(&self) -> (usize, Option<usize>) {
-    let count = self.first.len() + self.rest.iter().map(|slice| slice.len()).sum::<usize>();
+    let count = self.first.len() + self.second.len() + self.rest.iter().map(|slice| slice.len()).sum::<usize>();
     (count, Some(count))
   }
 }
@@ -259,8 +276,9 @@ impl<'a> Iterator for CommentsIterator<'a> {
 impl DoubleEndedIterator for CommentsIterator<'_> {
   fn next_back(&mut self) -> Option<Self::Item> {
     let Some(last_slice) = self.rest.last_mut() else {
-      let (comment, remaining) = self.first.split_last()?;
-      self.first = remaining;
+      let last_slice = if self.second.is_empty() { &mut self.first } else { &mut self.second };
+      let (comment, remaining) = last_slice.split_last()?;
+      *last_slice = remaining;
       return Some(comment);
     };
     let (comment, remaining) = last_slice.split_last()?;

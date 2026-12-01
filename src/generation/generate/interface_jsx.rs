@@ -332,7 +332,7 @@ pub(super) fn gen_interface_body<'a>(node: &'a TSInterfaceBody<'a>, context: &mu
       gen_membered_body(
         GenMemberedBodyOptions {
           node: node.into_node(),
-          members: node.body.iter().map(|x| x.into_node()).collect(),
+          members: node.body.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
           start_header_lsil,
           brace_position: context.config.interface_declaration_brace_position,
           block_padding: context.config.interface_declaration_block_padding,
@@ -398,7 +398,7 @@ pub(super) fn gen_type_lit<'a>(node: &'a TSTypeLiteral<'a>, context: &mut Contex
       gen_object_like_node(
         GenObjectLikeNodeOptions {
           node: node.into_node(),
-          members: node.members.iter().map(|m| m.into_node()).collect(),
+          members: node.members.iter().map(|m| m.into_node()).collect_in(context.arena.bump()),
           separator: Separator {
             single_line: Some(semi_colon_or_comma_to_separator_value(
               context.config.type_literal_separator_kind_single_line,
@@ -693,7 +693,7 @@ pub(super) fn gen_jsx_element<'a>(node: &'a JSXElement<'a>, context: &mut Contex
         GenJsxWithOpeningAndClosingOptions {
           opening_element: (&node.opening_element).into_node(),
           closing_element: closing.into_node(),
-          children: node.children.iter().map(|x| x.into_node()).collect(),
+          children: node.children.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
         },
         context,
       );
@@ -862,7 +862,7 @@ pub(super) fn gen_jsx_fragment<'a>(node: &'a JSXFragment<'a>, context: &mut Cont
     GenJsxWithOpeningAndClosingOptions {
       opening_element: (&node.opening_fragment).into_node(),
       closing_element: (&node.closing_fragment).into_node(),
-      children: node.children.iter().map(|x| x.into_node()).collect(),
+      children: node.children.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
     },
     context,
   );
@@ -919,7 +919,11 @@ pub(super) fn gen_jsx_opening_element<'a>(node: &'a JSXOpeningElement<'a>, conte
     multi_line_options.newline_at_end = prefer_newline_before_close_bracket;
     items.extend(gen_separated_values(
       GenSeparatedValuesParams {
-        nodes: node.attributes.iter().map(|p| NodeOrSeparator::Node(p.into_node())).collect(),
+        nodes: node
+          .attributes
+          .iter()
+          .map(|p| NodeOrSeparator::Node(p.into_node()))
+          .collect_in(context.arena.bump()),
         prefer_hanging: context.config.jsx_attributes_prefer_hanging,
         force_use_new_lines,
         blank_lines: ListBlankLines::Remove,

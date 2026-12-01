@@ -1,8 +1,9 @@
 use crate::ast::*;
+use crate::generation::context::BumpVec;
 use crate::generation::context::Context;
 
 pub struct CurriedArrowExpr<'a> {
-  pub signatures: Vec<ArrowSignature<'a>>,
+  pub signatures: BumpVec<'a, ArrowSignature<'a>>,
 }
 
 impl<'a> CurriedArrowExpr<'a> {
@@ -46,8 +47,8 @@ impl<'a> ArrowSignature<'a> {
   }
 }
 
-pub fn get_curried_arrow_expr<'a>(mut arrow_func: &'a ArrowFunctionExpression<'a>) -> Option<CurriedArrowExpr<'a>> {
-  let mut signatures = Vec::new();
+pub fn get_curried_arrow_expr<'a>(mut arrow_func: &'a ArrowFunctionExpression<'a>, context: &Context<'a>) -> Option<CurriedArrowExpr<'a>> {
+  let mut signatures = BumpVec::new_in(context.arena.bump());
 
   while let ArrowFunctionBody::ArrowFunctionExpression(inner) = &arrow_func.body {
     signatures.push(ArrowSignature::new(arrow_func));

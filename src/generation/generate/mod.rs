@@ -780,10 +780,10 @@ pub(super) fn has_surrounding_paren_tokens<'a>(node: Node<'a>, context: &Context
 /// Gets the members of a class body along with an empty statement for each of
 /// its semicolons that isn't part of a member (ex. `class A { ; }`), which swc
 /// had as empty members, so that the comments around them are handled the same.
-pub(super) fn get_class_members<'a>(body: &'a ClassBody<'a>, context: &Context<'a>) -> Vec<Node<'a>> {
-  let mut members = body.body.iter().map(|m| m.into_node()).collect::<Vec<_>>();
+pub(super) fn get_class_members<'a>(body: &'a ClassBody<'a>, context: &Context<'a>) -> BumpVec<'a, Node<'a>> {
+  let mut members = body.body.iter().map(|m| m.into_node()).collect_in::<BumpVec<_>>(context.arena.bump());
   let tokens = body.tokens_fast(context.program);
-  let mut empty_members = Vec::new();
+  let mut empty_members = BumpVec::new_in(context.arena.bump());
   let mut dummy_allocator = None;
   let mut member_index = 0;
   for token in tokens.iter().filter(|t| t.kind == TokenKind::Semicolon) {

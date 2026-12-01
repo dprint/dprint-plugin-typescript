@@ -3,9 +3,13 @@ use module_specifiers::*;
 
 use std::cmp::Ordering;
 
+use dprint_core::formatting::bumpalo::Bump;
+use dprint_core::formatting::bumpalo::collections::CollectIn;
+
 use crate::ast::*;
 
 use crate::configuration::*;
+use crate::generation::context::BumpVec;
 use crate::utils;
 
 // very rough... this should be improved to not allocate so much
@@ -28,9 +32,9 @@ pub fn get_node_sorter_from_order(order: SortOrder, named_type_imports_exports_o
 }
 
 impl NodeSorter {
-  pub fn get_sorted_indexes<'a>(&self, nodes: impl Iterator<Item = Option<Node<'a>>>, program: ProgramInfo<'a>) -> utils::VecMap<usize> {
-    let nodes_with_indexes = nodes.enumerate().collect::<Vec<_>>();
-    let mut old_to_new_index = utils::VecMap::with_capacity(nodes_with_indexes.len());
+  pub fn get_sorted_indexes<'a>(&self, nodes: impl Iterator<Item = Option<Node<'a>>>, program: ProgramInfo<'a>, bump: &'a Bump) -> utils::VecMap<'a, usize> {
+    let nodes_with_indexes = nodes.enumerate().collect_in::<BumpVec<_>>(bump);
+    let mut old_to_new_index = utils::VecMap::with_capacity_in(nodes_with_indexes.len(), bump);
 
     if nodes_with_indexes.len() <= 1 {
       for (index, _) in nodes_with_indexes {
@@ -45,7 +49,7 @@ impl NodeSorter {
         index,
         key: node.map(|node| self.get_node_sort_key(node, program)),
       })
-      .collect::<Vec<_>>();
+      .collect_in::<BumpVec<_>>(bump);
     nodes_with_indexes.sort_unstable_by(|a, b| self.cmp_sort_items(a, b));
 
     for (new_index, old_index) in nodes_with_indexes.into_iter().map(|item| item.index).enumerate() {

@@ -433,12 +433,12 @@ pub(super) fn gen_program<'a>(node: &'a Program<'a>, context: &mut Context<'a>) 
     node.range()
   };
   // the directives always come before the other statements
-  let statements: Vec<Node<'a>> = node
+  let statements: BumpVec<'a, Node<'a>> = node
     .directives
     .iter()
     .map(|x| x.into_node())
     .chain(node.body.iter().map(|x| x.into_node()))
-    .collect();
+    .collect_in(context.arena.bump());
   let mut items = PrintItems::new(context.arena);
   if let Some(hashbang) = &node.hashbang {
     // the hashbang's range includes the `#!`
@@ -479,7 +479,7 @@ pub(super) fn gen_array_pat<'a>(node: &'a ArrayPattern<'a>, context: &mut Contex
         .iter()
         .map(|x| x.as_ref().map(|elem| elem.into_node()))
         .chain(node.rest.iter().map(|rest| Some(rest.into_node())))
-        .collect(),
+        .collect_in(context.arena.bump()),
       prefer_hanging: context.config.array_pattern_prefer_hanging,
       line_per_element: true,
       prefer_single_line: context.config.array_pattern_prefer_single_line,
@@ -529,7 +529,7 @@ pub(super) fn gen_object_pat<'a>(node: &'a ObjectPattern<'a>, context: &mut Cont
         .iter()
         .map(|x| x.into_node())
         .chain(node.rest.iter().map(|rest| rest.into_node()))
-        .collect(),
+        .collect_in(context.arena.bump()),
       separator: get_trailing_commas(node, context).into(),
       prefer_hanging: context.config.object_pattern_prefer_hanging,
       prefer_single_line: context.config.object_pattern_prefer_single_line,
@@ -572,7 +572,7 @@ pub(super) fn gen_array_assignment_target<'a>(node: &'a ArrayAssignmentTarget<'a
         .iter()
         .map(|x| x.as_ref().map(|elem| elem.into_node()))
         .chain(node.rest.iter().map(|rest| Some(rest.into_node())))
-        .collect(),
+        .collect_in(context.arena.bump()),
       prefer_hanging: context.config.array_pattern_prefer_hanging,
       line_per_element: true,
       prefer_single_line: context.config.array_pattern_prefer_single_line,
@@ -592,7 +592,7 @@ pub(super) fn gen_object_assignment_target<'a>(node: &'a ObjectAssignmentTarget<
         .iter()
         .map(|x| x.into_node())
         .chain(node.rest.iter().map(|rest| rest.into_node()))
-        .collect(),
+        .collect_in(context.arena.bump()),
       separator: if node.rest.is_some() {
         TrailingCommas::Never
       } else {
@@ -868,7 +868,7 @@ pub(super) fn gen_block_stmt<'a>(node: &'a BlockStatement<'a>, context: &mut Con
     |stmts, context| gen_statements(node.get_inner_range(context), stmts, context),
     GenBlockOptions {
       range: Some(node.range()),
-      children: node.body.iter().map(|x| x.into_node()).collect(),
+      children: node.body.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
       block_padding: get_block_stmt_block_padding(node, context),
       keep_blank_lines_before_close_token_comments: true,
     },
@@ -898,7 +898,7 @@ pub(super) fn gen_function_body<'a>(node: &'a FunctionBody<'a>, context: &mut Co
         .iter()
         .map(|x| x.into_node())
         .chain(node.statements.iter().map(|x| x.into_node()))
-        .collect(),
+        .collect_in(context.arena.bump()),
       block_padding: get_function_body_block_padding(node, context),
       keep_blank_lines_before_close_token_comments: true,
     },
@@ -1737,7 +1737,7 @@ pub(super) fn gen_switch_stmt<'a>(node: &'a SwitchStatement<'a>, context: &mut C
   items.extend(gen_membered_body(
     GenMemberedBodyOptions {
       node: node.into_node(),
-      members: node.cases.iter().map(|x| x.into_node()).collect(),
+      members: node.cases.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
       start_header_lsil: Some(start_header_lsil),
       brace_position: context.config.switch_statement_brace_position,
       block_padding: context.config.switch_statement_block_padding,
@@ -1807,7 +1807,7 @@ pub(super) fn gen_switch_case<'a>(node: &'a SwitchCase<'a>, context: &mut Contex
       items.push_signal(Signal::NewLine);
       items.extend(ir_helpers::with_indent(gen_statements(
         SourceRange::new(colon_token.end(), node.end()),
-        node.consequent.iter().map(|node| node.into_node()).collect(),
+        node.consequent.iter().map(|node| node.into_node()).collect_in(context.arena.bump()),
         context,
       )));
     }
@@ -2016,7 +2016,7 @@ pub(super) fn gen_var_declarators<'a>(parent: Node<'a>, decls: &'a [VariableDecl
     let force_use_new_lines = get_use_new_lines(parent, decls, context);
     gen_separated_values(
       GenSeparatedValuesParams {
-        nodes: decls.iter().map(|p| NodeOrSeparator::Node(p.into_node())).collect(),
+        nodes: decls.iter().map(|p| NodeOrSeparator::Node(p.into_node())).collect_in(context.arena.bump()),
         prefer_hanging: context.config.variable_statement_prefer_hanging,
         force_use_new_lines,
         blank_lines: ListBlankLines::Remove,

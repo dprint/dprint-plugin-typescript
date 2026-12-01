@@ -6,7 +6,7 @@ pub(super) struct GenArrayLikeNodesOptions<'a> {
   pub(super) node: Node<'a>,
   /// The range from the open bracket to the close bracket.
   pub(super) range: SourceRange,
-  pub(super) nodes: Vec<Option<Node<'a>>>,
+  pub(super) nodes: BumpVec<'a, Option<Node<'a>>>,
   pub(super) prefer_hanging: bool,
   /// Whether each element goes on its own line when multi-line instead of
   /// maintaining the line breaks between the elements.
@@ -97,7 +97,7 @@ pub(super) fn gen_array_like_nodes<'a>(opts: GenArrayLikeNodesOptions<'a>, conte
 }
 
 /// Gets the values of an array-like node with a separator in place of each hole (ex. `[a, , b]`).
-pub(super) fn get_array_like_values<'a>(node: Node<'a>, nodes: Vec<Option<Node<'a>>>, context: &Context<'a>) -> Vec<NodeOrSeparator<'a>> {
+pub(super) fn get_array_like_values<'a>(node: Node<'a>, nodes: BumpVec<'a, Option<Node<'a>>>, context: &Context<'a>) -> BumpVec<'a, NodeOrSeparator<'a>> {
   // the holes of an array expression are elisions
   let is_hole = |node: &Option<Node<'a>>| matches!(node, None | Some(Node::Elision(_)));
   if nodes.iter().any(is_hole) {
@@ -124,10 +124,10 @@ pub(super) fn get_array_like_values<'a>(node: Node<'a>, nodes: Vec<Option<Node<'
           NodeOrSeparator::Separator(comma)
         }
       })
-      .collect::<Vec<_>>()
+      .collect_in(context.arena.bump())
   } else {
     // faster
-    nodes.into_iter().map(|n| NodeOrSeparator::Node(n.unwrap())).collect::<Vec<_>>()
+    nodes.into_iter().map(|n| NodeOrSeparator::Node(n.unwrap())).collect_in(context.arena.bump())
   }
 }
 
@@ -163,7 +163,7 @@ where
   FGetForcedBlankLineCount: Fn(Node, Node, &mut Context<'a>) -> Option<usize>,
 {
   pub(super) node: Node<'a>,
-  pub(super) members: Vec<Node<'a>>,
+  pub(super) members: BumpVec<'a, Node<'a>>,
   pub(super) start_header_lsil: Option<LineStartIndentLevel>,
   pub(super) brace_position: BracePosition,
   pub(super) block_padding: BlockPadding,
@@ -219,7 +219,7 @@ where
       gen_members(
         GenMembersOptions {
           inner_range: SourceRange::new(open_brace_token.end(), close_brace_token.start()),
-          items: members.into_iter().map(|node| (node, None)).collect(),
+          items: members.into_iter().map(|node| (node, None)).collect_in(context.arena.bump()),
           should_use_space: None,
           should_use_new_line: None,
           get_forced_blank_line_count,
@@ -390,16 +390,16 @@ pub(super) fn gen_conditional_body_padding<'a>(arena: &'a Arena, count: usize, c
 }
 
 /// Generates a list of statements, which starts with the directives (ex. `"use strict";`).
-pub(super) fn gen_statements<'a>(inner_range: SourceRange, stmts: Vec<Node<'a>>, context: &mut Context<'a>) -> PrintItems<'a> {
+pub(super) fn gen_statements<'a>(inner_range: SourceRange, stmts: BumpVec<'a, Node<'a>>, context: &mut Context<'a>) -> PrintItems<'a> {
   let blank_lines_after_imports = context.config.module_blank_lines_after_imports.map(|count| count as usize);
   let is_import_stmts = if blank_lines_after_imports.is_some() {
     stmts
       .iter()
       .filter(|stmt| !matches!(stmt, Node::EmptyStatement(_)))
       .map(|stmt| is_import_stmt(*stmt))
-      .collect::<Vec<_>>()
+      .collect_in(context.arena.bump())
   } else {
-    Vec::new()
+    BumpVec::new_in(context.arena.bump())
   };
   let stmt_groups = get_stmt_groups(stmts, context);
   let mut items = PrintItems::new(context.arena);
@@ -453,11 +453,12 @@ pub(super) fn gen_statements<'a>(inner_range: SourceRange, stmts: Vec<Node<'a>>,
 
     let nodes_len = stmt_group.nodes.len();
     let mut generated_nodes = BumpVec::with_capacity_in(nodes_len, context.arena.bump());
-    let mut generated_line_separators = utils::VecMap::with_capacity(nodes_len);
+    let mut generated_line_separators = utils::VecMap::with_capacity_in(nodes_len, context.arena.bump());
     let has_subgroup_boundaries = stmt_group.subgroup_boundaries.is_some();
     let sorted_indexes = match stmt_group.sorted_indexes {
       Some(indexes) => Some(indexes),
-      None => get_node_sorter(stmt_group.kind, context).map(|sorter| sorter.get_sorted_indexes(stmt_group.nodes.iter().map(|n| Some(*n)), context.program)),
+      None => get_node_sorter(stmt_group.kind, context)
+        .map(|sorter| sorter.get_sorted_indexes(stmt_group.nodes.iter().map(|n| Some(*n)), context.program, context.arena.bump())),
     };
     let subgroup_boundaries = stmt_group.subgroup_boundaries.unwrap_or_default();
     // the separator computed at index i ends up before the node at output position i
@@ -623,7 +624,7 @@ pub(super) fn gen_node_with_comments_before_semicolon_on_later_line<'a>(
     .start()
     .leading_comments_fast(program)
     .filter(|c| c.start_line_fast(program) > previous_token_end_line && !context.has_handled_comment(c))
-    .collect::<Vec<_>>();
+    .collect_in::<BumpVec<_>>(context.arena.bump());
   for comment in &comments {
     context.mark_comment_handled(comment);
   }
@@ -745,7 +746,7 @@ pub(super) struct StmtGroup<'a> {
   pub(super) subgroup_boundaries: Option<Vec<usize>>,
   /// Source index -> output index for the import-group reordering. Takes the
   /// place of the sorter that `gen_statements` would otherwise resolve.
-  pub(super) sorted_indexes: Option<utils::VecMap<usize>>,
+  pub(super) sorted_indexes: Option<utils::VecMap<'a, usize>>,
 }
 
 pub(super) fn is_import_stmt(node: Node) -> bool {
@@ -780,7 +781,7 @@ pub(crate) fn get_stmt_group_kind(stmt: Node, program: ProgramInfo, config: &Con
   }
 }
 
-pub(super) fn get_stmt_groups<'a>(stmts: Vec<Node<'a>>, context: &mut Context<'a>) -> BumpVec<'a, StmtGroup<'a>> {
+pub(super) fn get_stmt_groups<'a>(stmts: BumpVec<'a, Node<'a>>, context: &mut Context<'a>) -> BumpVec<'a, StmtGroup<'a>> {
   let mut groups = BumpVec::new_in(context.arena.bump());
   let mut current_group: Option<StmtGroup> = None;
   let mut previous_last_end_line: Option<usize> = None;
@@ -875,7 +876,7 @@ pub(super) fn get_stmt_groups<'a>(stmts: Vec<Node<'a>>, context: &mut Context<'a
       // Hand the reordering to the same mechanism the plain sorter uses: it
       // permutes the *generated* items, so each import keeps the comments it
       // owns and nodes are still generated in source order.
-      let mut sorted_indexes = utils::VecMap::with_capacity(ordered.len());
+      let mut sorted_indexes = utils::VecMap::with_capacity_in(ordered.len(), context.arena.bump());
       for (new_index, old_index) in ordered.into_iter().enumerate() {
         sorted_indexes.insert(old_index, new_index);
       }
@@ -891,7 +892,7 @@ where
   FGetForcedBlankLineCount: Fn(Node<'a>, Node<'a>, &mut Context<'a>) -> Option<usize>,
 {
   pub(super) inner_range: SourceRange,
-  pub(super) items: Vec<(Node<'a>, Option<PrintItems<'a>>)>,
+  pub(super) items: BumpVec<'a, (Node<'a>, Option<PrintItems<'a>>)>,
   pub(super) should_use_space: Option<Box<dyn Fn(Node<'a>, Node<'a>, &mut Context<'a>) -> bool>>, // todo: Remove putting functions on heap by using type parameters?
   pub(super) should_use_new_line: Option<Box<dyn Fn(Node<'a>, Node<'a>, &mut Context<'a>) -> bool>>,
   /// Gets the number of blank lines to force between two members, or `None` to maintain them.
@@ -1135,7 +1136,7 @@ where
         let last_comma_token = nodes.last().and_then(|n| context.token_finder.get_next_token_if_comma(n));
         items.extend(gen_separated_values(
           GenSeparatedValuesParams {
-            nodes: nodes.into_iter().map(NodeOrSeparator::Node).collect(),
+            nodes: nodes.into_iter().map(NodeOrSeparator::Node).collect_in(context.arena.bump()),
             prefer_hanging,
             force_use_new_lines,
             blank_lines: ListBlankLines::Remove,
@@ -1361,7 +1362,7 @@ impl From<TrailingCommas> for Separator {
 }
 
 pub(super) struct GenSeparatedValuesParams<'a> {
-  pub(super) nodes: Vec<NodeOrSeparator<'a>>,
+  pub(super) nodes: BumpVec<'a, NodeOrSeparator<'a>>,
   pub(super) prefer_hanging: bool,
   pub(super) force_use_new_lines: bool,
   pub(super) blank_lines: ListBlankLines,
@@ -1452,7 +1453,7 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
   if node_sorter.is_some() && blank_lines == ListBlankLines::Maintain {
     panic!("Not implemented scenario. Cannot computed lines span and allow blank lines");
   }
-  let sorted_indexes = node_sorter.map(|sorter| sorter.get_sorted_indexes(nodes.iter().map(|d| d.as_node()), context.program));
+  let sorted_indexes = node_sorter.map(|sorter| sorter.get_sorted_indexes(nodes.iter().map(|d| d.as_node()), context.program, context.arena.bump()));
 
   return ir_helpers::gen_separated_values(
     |is_multi_line_or_hanging_ref| {
@@ -1670,18 +1671,17 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
   /// last object). When every value with a same-kind neighbor is already multi-line because of how
   /// it's written, they're all allowed to be inline multi-line so they stay hugged
   /// (ex. `[{\n  a,\n}, {\n  b,\n}]`).
-  fn get_disallow_inline_multi_line_for_neighbors<'a>(nodes: &[NodeOrSeparator<'a>], context: &mut Context<'a>) -> Vec<bool> {
-    let has_same_kind_neighbor = get_has_same_kind_neighbor(nodes);
+  fn get_disallow_inline_multi_line_for_neighbors<'a>(nodes: &[NodeOrSeparator<'a>], context: &mut Context<'a>) -> BumpVec<'a, bool> {
+    let mut has_same_kind_neighbor = get_has_same_kind_neighbor(nodes, context);
     let are_all_multi_line = nodes
       .iter()
       .zip(&has_same_kind_neighbor)
       .filter(|(_, has_neighbor)| **has_neighbor)
       .all(|(value, _)| value.as_node().is_some_and(|node| is_multi_line_as_written(node, context)));
     if are_all_multi_line {
-      vec![false; nodes.len()]
-    } else {
-      has_same_kind_neighbor
+      has_same_kind_neighbor.fill(false);
     }
+    has_same_kind_neighbor
   }
 
   /// Gets if the first value starts on a later line than the token before it (ex. the open bracket).
@@ -1734,8 +1734,8 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
   }
 
   /// Gets if each value has a value beside it of the same kind.
-  fn get_has_same_kind_neighbor(nodes: &[NodeOrSeparator]) -> Vec<bool> {
-    let mut result = vec![false; nodes.len()];
+  fn get_has_same_kind_neighbor<'a>(nodes: &[NodeOrSeparator<'a>], context: &Context<'a>) -> BumpVec<'a, bool> {
+    let mut result = bumpalo::vec![in context.arena.bump(); false; nodes.len()];
     let mut previous: Option<(usize, Option<NodeKind>)> = None;
     for (i, value) in nodes.iter().enumerate() {
       let NodeOrSeparator::Node(node) = value else {
@@ -1775,7 +1775,7 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
           .iter()
           .map(|p| p.into_node())
           .chain(node.rest.as_ref().map(|r| r.into_node()))
-          .collect::<Vec<_>>();
+          .collect_in::<BumpVec<_>>(context.arena.bump());
         get_use_new_lines_for_nodes_with_preceeding_token("{", &props, context.config.object_pattern_prefer_single_line, context)
       }
       Node::ObjectAssignmentTarget(node) => {
@@ -1784,7 +1784,7 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
           .iter()
           .map(|p| p.into_node())
           .chain(node.rest.as_ref().map(|r| r.into_node()))
-          .collect::<Vec<_>>();
+          .collect_in::<BumpVec<_>>(context.arena.bump());
         get_use_new_lines_for_nodes_with_preceeding_token("{", &props, context.config.object_pattern_prefer_single_line, context)
       }
       Node::TSTypeLiteral(node) => {
@@ -1800,7 +1800,7 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
               ArrayExpressionElement::Elision(_) => None,
               elem => Some(elem.into_node()),
             })
-            .collect(),
+            .collect_in(context.arena.bump()),
           context,
         );
         get_array_like_force_use_new_lines(node.range(), &values, context.config.array_expression_prefer_single_line, context)
@@ -1812,7 +1812,7 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
           .iter()
           .map(|x| x.as_ref().map(|elem| elem.into_node()))
           .chain(node.rest.as_ref().map(|r| Some(r.into_node())))
-          .collect();
+          .collect_in(context.arena.bump());
         let values = get_array_like_values(node.into_node(), elements, context);
         get_array_like_force_use_new_lines(node.range(), &values, context.config.array_pattern_prefer_single_line, context)
       }
@@ -1823,12 +1823,16 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
           .iter()
           .map(|x| x.as_ref().map(|elem| elem.into_node()))
           .chain(node.rest.as_ref().map(|r| Some(r.into_node())))
-          .collect();
+          .collect_in(context.arena.bump());
         let values = get_array_like_values(node.into_node(), elements, context);
         get_array_like_force_use_new_lines(node.range(), &values, context.config.array_pattern_prefer_single_line, context)
       }
       Node::TSTupleType(node) => {
-        let values = get_array_like_values(node.into_node(), node.element_types.iter().map(|x| Some(x.into_node())).collect(), context);
+        let values = get_array_like_values(
+          node.into_node(),
+          node.element_types.iter().map(|x| Some(x.into_node())).collect_in(context.arena.bump()),
+          context,
+        );
         get_array_like_force_use_new_lines(node.range(), &values, context.config.tuple_type_prefer_single_line, context)
       }
       _ => false,
@@ -2214,7 +2218,7 @@ pub(super) fn get_paren_range<'a>(inner_range: &SourceRange, context: &mut Conte
 
 pub(super) struct GenExtendsOrImplementsOptions<'a> {
   pub(super) text: &'static StringContainer<'static>,
-  pub(super) type_items: Vec<Node<'a>>,
+  pub(super) type_items: BumpVec<'a, Node<'a>>,
   pub(super) start_header_lsil: LineStartIndentLevel,
   pub(super) prefer_hanging: bool,
 }
@@ -2247,7 +2251,7 @@ pub(super) fn gen_extends_or_implements<'a>(opts: GenExtendsOrImplementsOptions<
     items.push_sc(opts.text);
     items.extend(gen_separated_values(
       GenSeparatedValuesParams {
-        nodes: opts.type_items.into_iter().map(NodeOrSeparator::Node).collect(),
+        nodes: opts.type_items.into_iter().map(NodeOrSeparator::Node).collect_in(context.arena.bump()),
         prefer_hanging: opts.prefer_hanging,
         force_use_new_lines: false,
         blank_lines: ListBlankLines::Remove,
@@ -2268,7 +2272,7 @@ pub(super) fn gen_extends_or_implements<'a>(opts: GenExtendsOrImplementsOptions<
 
 pub(super) struct GenObjectLikeNodeOptions<'a> {
   pub(super) node: Node<'a>,
-  pub(super) members: Vec<Node<'a>>,
+  pub(super) members: BumpVec<'a, Node<'a>>,
   pub(super) separator: Separator,
   pub(super) prefer_hanging: bool,
   pub(super) prefer_single_line: bool,
@@ -2324,7 +2328,7 @@ pub(super) fn gen_object_like_node<'a>(opts: GenObjectLikeNodeOptions<'a>, conte
       } else {
         gen_separated_values(
           GenSeparatedValuesParams {
-            nodes: opts.members.into_iter().map(NodeOrSeparator::Node).collect(),
+            nodes: opts.members.into_iter().map(NodeOrSeparator::Node).collect_in(context.arena.bump()),
             prefer_hanging: opts.prefer_hanging,
             force_use_new_lines: force_multi_line,
             blank_lines: opts.blank_lines,

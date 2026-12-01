@@ -1,11 +1,16 @@
+use dprint_core::formatting::bumpalo::Bump;
+use dprint_core::formatting::bumpalo::collections::Vec;
+
 /// A faster map for when the mapping is being done over keys going from 0..n
-pub struct VecMap<T> {
-  inner: Vec<Option<T>>,
+///
+/// It's allocated in the arena.
+pub struct VecMap<'a, T> {
+  inner: Vec<'a, Option<T>>,
 }
 
-impl<T> VecMap<T> {
-  pub fn with_capacity(capacity: usize) -> VecMap<T> {
-    let mut inner = Vec::with_capacity(capacity);
+impl<'a, T> VecMap<'a, T> {
+  pub fn with_capacity_in(capacity: usize, bump: &'a Bump) -> VecMap<'a, T> {
+    let mut inner = Vec::with_capacity_in(capacity, bump);
     for _ in 0..capacity {
       inner.push(None);
     }
