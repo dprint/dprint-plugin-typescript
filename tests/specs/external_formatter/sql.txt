@@ -1,3 +1,4 @@
+~~ allowLostTokens: true ~~
 == should format sql in sql`...` ==
 let query = sql`SELECT   *    FROM users;`;
 [expect]

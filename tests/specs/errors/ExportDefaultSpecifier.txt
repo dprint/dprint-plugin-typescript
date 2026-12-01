@@ -1,0 +1,21 @@
+-- file.js --
+~~ expectError: true ~~
+== should error for an export default specifier (skip-format-twice) ==
+export v from "mod";
+
+[expect]
+Unexpected token at file:///file.js:1:8
+
+  export v from "mod";
+         ~
+
+== should error for an export default specifier when formatting a range (skip-format-twice) ==
+export   *   from   "b";
+export   [|v|]   from   "mod";
+const  x  =  1;
+
+[expect]
+Unexpected token at file:///file.js:2:10
+
+  export   v   from   "mod";
+           ~

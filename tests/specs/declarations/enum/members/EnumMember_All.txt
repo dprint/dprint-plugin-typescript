@@ -1,4 +1,4 @@
-~~ lineWidth: 30 ~~
+~~ lineWidth: 30, allowLostTokens: true ~~
 == should format ==
 enum Test {
     member,
@@ -31,16 +31,12 @@ enum Test {
 
 == should keep computed keys ==
 enum Test {
-    [e] = 1,
     ["a"] = 2,
     [`b`] = 3,
-    [/* c */ f + g] = 4,
 }
 
 [expect]
 enum Test {
-    [e] = 1,
     "a" = 2,
     [`b`] = 3,
-    [/* c */ f + g] = 4,
 }

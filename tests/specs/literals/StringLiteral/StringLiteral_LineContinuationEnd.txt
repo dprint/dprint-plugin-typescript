@@ -1,0 +1,53 @@
+-- file.jsx --
+== should not add indentation before the closing quote ==
+{
+    a = "\
+html {\
+  b\
+";
+    a = '\
+c\
+';
+    call("d\
+", e);
+    "\
+";
+}
+
+[expect]
+{
+    a = "\
+html {\
+  b\
+";
+    a = "\
+c\
+";
+    call(
+        "d\
+",
+        e,
+    );
+    "\
+";
+}
+
+== should not add indentation before the closing quote of a jsx attribute ==
+const a = (
+    <a
+        b="c
+"
+        d={"e\
+"}
+    />
+);
+
+[expect]
+const a = (
+    <a
+        b="c
+"
+        d={"e\
+"}
+    />
+);

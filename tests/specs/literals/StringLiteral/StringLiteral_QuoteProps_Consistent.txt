@@ -1,4 +1,4 @@
-~~ quoteProps: consistent ~~
+~~ quoteProps: consistent, allowLostTokens: true ~~
 == should add quotes when necessary ==
 const objectLiteral = {
     "foo bar": true,

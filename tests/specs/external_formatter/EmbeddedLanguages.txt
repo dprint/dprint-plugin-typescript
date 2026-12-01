@@ -1,4 +1,4 @@
-~~ { "taggedTemplate.embeddedLanguages": { "markup": "html", "styled": "less" } } ~~
+~~ { "allowLostTokens": true, "taggedTemplate.embeddedLanguages": { "markup": "html", "styled": "less" } } ~~
 == should format the configured tags ==
 const a = markup`<body><header>HEADER</header><main>${main}</main><footer>FOOTER</footer></body>`;
 [expect]

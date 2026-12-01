@@ -1,0 +1,15 @@
+== should keep readonly on a getter or setter signature ==
+interface A {
+    readonly   get x(): number;
+    readonly   set x(value: number);
+    get readonly(): number;
+}
+type B = { readonly get y(): string };
+
+[expect]
+interface A {
+    readonly get x(): number;
+    readonly set x(value: number);
+    get readonly(): number;
+}
+type B = { readonly get y(): string };

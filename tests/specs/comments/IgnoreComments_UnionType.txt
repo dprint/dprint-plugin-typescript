@@ -1,0 +1,9 @@
+== should keep an ignore comment on the same line as a union or intersection type ==
+type A = /* dprint-ignore */ B   |   C;
+type D = [string, /* dprint-ignore */ string   |   number];
+function f(a: /* dprint-ignore */ string   &   number) {}
+
+[expect]
+type A = /* dprint-ignore */ B   |   C;
+type D = [string, /* dprint-ignore */ string   |   number];
+function f(a: /* dprint-ignore */ string   &   number) {}

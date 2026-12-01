@@ -1,0 +1,17 @@
+== should format JSDoc nullable, non-nullable, and unknown types ==
+type A = ? string ;
+type B = string ? ;
+type C = ! string ;
+type D = string ! ;
+type E = Foo< ? >;
+type F = ( ? );
+type G = ( ( ? ) );
+
+[expect]
+type A = ?string;
+type B = string?;
+type C = !string;
+type D = string!;
+type E = Foo<?>;
+type F = (?);
+type G = (?);

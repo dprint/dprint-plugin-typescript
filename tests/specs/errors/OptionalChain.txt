@@ -1,0 +1,9 @@
+~~ expectError: true ~~
+== should error for a tagged template in an optional chain (skip-format-twice) ==
+a?.`c`;
+
+[expect]
+Tagged template expressions are not permitted in an optional chain at file:///file.ts:1:4
+
+  a?.`c`;
+     ~~~

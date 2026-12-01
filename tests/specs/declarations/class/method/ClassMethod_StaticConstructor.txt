@@ -1,0 +1,47 @@
+== should keep static on a method named constructor ==
+class A {
+    static constructor() {}
+}
+class B {
+    static 'constructor'() {}
+}
+
+[expect]
+class A {
+    static constructor() {}
+}
+class B {
+    static "constructor"() {}
+}
+
+== should format an async or generator static method named constructor ==
+class A {
+    static  async  constructor() {}
+}
+class B {
+    static  *constructor() {}
+}
+class C {
+    static  async  *constructor() {}
+}
+
+[expect]
+class A {
+    static async constructor() {}
+}
+class B {
+    static *constructor() {}
+}
+class C {
+    static async *constructor() {}
+}
+
+== should keep the modifiers of a static method named constructor ==
+class A {
+    private  static  constructor() {}
+}
+
+[expect]
+class A {
+    private static constructor() {}
+}

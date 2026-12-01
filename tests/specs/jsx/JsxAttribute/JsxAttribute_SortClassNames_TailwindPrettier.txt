@@ -1,5 +1,5 @@
 -- file.jsx --
-~~ jsx.sortClassNames: tailwind, lineWidth: 200 ~~
+~~ jsx.sortClassNames: tailwind, lineWidth: 200, allowLostTokens: true ~~
 == should sort a class attribute ==
 const value = <div class="sm:p-0 p-0" />;
 

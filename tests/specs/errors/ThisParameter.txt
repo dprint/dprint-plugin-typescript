@@ -1,0 +1,72 @@
+~~ expectError: true ~~
+== should error when a method parameter that is not the first is named this (skip-format-twice) ==
+class Test {
+    test(testing, this) {
+    }
+}
+
+[expect]
+Identifier expected. 'this' is a reserved word that cannot be used here. at file:///file.ts:2:19
+
+      test(testing, this) {
+                    ~~~~
+
+== should error when a function parameter that is not the first is named this (skip-format-twice) ==
+function test(testing, this) {
+}
+
+[expect]
+Identifier expected. 'this' is a reserved word that cannot be used here. at file:///file.ts:1:24
+
+  function test(testing, this) {
+                         ~~~~
+
+== should error when a function expression parameter that is not the first is named this (skip-format-twice) ==
+const t = function(testing, this) {};
+
+[expect]
+Identifier expected. 'this' is a reserved word that cannot be used here. at file:///file.ts:1:29
+
+  const t = function(testing, this) {};
+                              ~~~~
+
+== should error when an object method parameter that is not the first is named this (skip-format-twice) ==
+const o = {
+    test(testing, this) {
+    }
+};
+
+[expect]
+Identifier expected. 'this' is a reserved word that cannot be used here. at file:///file.ts:2:19
+
+      test(testing, this) {
+                    ~~~~
+
+== should error for this as a parameter of an arrow function (skip-format-twice) ==
+const f = (this: A) => {};
+
+[expect]
+An arrow function cannot have a `this` parameter. at file:///file.ts:1:12
+
+  const f = (this: A) => {};
+             ~~~~~~~
+
+== should error for this as a parameter of a constructor type (skip-format-twice) ==
+type A = new (this: B) => void;
+
+[expect]
+A constructor cannot have a `this` parameter. at file:///file.ts:1:15
+
+  type A = new (this: B) => void;
+                ~~~~~~~
+
+== should error for this as a parameter of a construct signature (skip-format-twice) ==
+interface A {
+    new (this: B): void;
+}
+
+[expect]
+A constructor cannot have a `this` parameter. at file:///file.ts:2:10
+
+      new (this: B): void;
+           ~~~~~~~

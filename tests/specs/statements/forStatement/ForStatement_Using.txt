@@ -1,0 +1,27 @@
+== should format using in the init ==
+for (using x  =  null;;) break;
+for (using a = b, c = d; i < 1; i++) {}
+
+[expect]
+for (using x = null;;) break;
+for (using a = b, c = d; i < 1; i++) {}
+
+== should format await using in the init ==
+async function f() {
+    for (await using x  =  y; i < 1; i++) {}
+}
+
+[expect]
+async function f() {
+    for (await using x = y; i < 1; i++) {}
+}
+
+== should format an await using variable named of ==
+async function f() {
+    for (await using of of []) {}
+}
+
+[expect]
+async function f() {
+    for (await using of of []) {}
+}

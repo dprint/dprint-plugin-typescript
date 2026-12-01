@@ -1,0 +1,198 @@
+-- file.js --
+== should keep the parens when the statement would otherwise start with a block or declaration ==
+({}.x) = 1;
+(function() {}.x) = 1;
+(class {}.x) = 1;
+(async function() {}.x) = 1;
+(let[0]) = 1;
+
+[expect]
+({}.x) = 1;
+(function() {}.x) = 1;
+(class {}.x) = 1;
+(async function() {}.x) = 1;
+(let[0]) = 1;
+
+== should keep the parens around the assignment when the statement would otherwise start with a block or declaration ==
+({}.x = 1);
+(({}.x = 1));
+({ set a(_) {} }.a = null);
+(function() {}.x = 1);
+(async function() {}.x += 1);
+(class {}.x = 1);
+
+[expect]
+({}.x = 1);
+({}.x = 1);
+({ set a(_) {} }.a = null);
+(function() {}.x = 1);
+(async function() {}.x += 1);
+(class {}.x = 1);
+
+== should keep the parens around a member expression ==
+(a.b) = 1;
+((a.b)) = 1;
+(a.b) += 1;
+x = (a[0]) = 1;
+
+[expect]
+(a.b) = 1;
+(a.b) = 1;
+(a.b) += 1;
+x = (a[0]) = 1;
+
+== should keep the comments in the parens ==
+(/* 1 */ a.b /* 2 */) = 1;
+
+[expect]
+(/* 1 */ a.b /* 2 */) = 1;
+
+== should remove the parens around an identifier ==
+(a) = 1;
+
+[expect]
+a = 1;
+
+== should keep the parens within a destructuring assignment ==
+[(a.b), c, (d.e)] = y;
+[(a.b) = 1] = y;
+[...(a.b)] = y;
+({ a: (b.c), d: (e.f) = 2 } = y);
+[({}.x)] = y;
+[a, (b)] = y;
+
+[expect]
+[(a.b), c, (d.e)] = y;
+[(a.b) = 1] = y;
+[...(a.b)] = y;
+({ a: (b.c), d: (e.f) = 2 } = y);
+[({}.x)] = y;
+[a, b] = y;
+
+== should keep the holes after a value in parens ==
+[(a.b), , c] = d;
+[(a), , c] = d;
+[((a.b)), ,] = d;
+
+[expect]
+[(a.b), , c] = d;
+[a, , c] = d;
+[(a.b), ,] = d;
+
+== should keep the comment after the comma of a value in parens ==
+[
+    (a.b), // 1
+    c, // 2
+    (d.e), // 3
+] = y;
+({
+    a: (b.c), // 1
+    d: (e.f) // 2
+} = y);
+
+[expect]
+[
+    (a.b), // 1
+    c, // 2
+    (d.e), // 3
+] = y;
+({
+    a: (b.c), // 1
+    d: (e.f), // 2
+} = y);
+
+== should keep the parens in an arrow function body ==
+x => (({}.a) = 1);
+x => ({}.a = 1);
+
+[expect]
+(x => (({}.a) = 1));
+(x => ({}.a = 1));
+
+== should keep the comments in the parens within a destructuring assignment ==
+[(/* 1 */ a.b)] = c;
+[(a.b /* 1 */)] = c;
+[/* 0 */ (/* 1 */ a.b /* 2 */), d] = y;
+[...(/* 1 */ a.b)] = y;
+({ a: (/* 1 */ b.c /* 2 */), d: (/* 3 */ e.f) = 2 } = y);
+[(/* 1 */ a.b), , c] = d;
+for ([(/* 1 */ a.b)] of c) {}
+
+[expect]
+[(/* 1 */ a.b)] = c;
+[(a.b /* 1 */)] = c;
+[/* 0 */ (/* 1 */ a.b /* 2 */), d] = y;
+[...(/* 1 */ a.b)] = y;
+({ a: (/* 1 */ b.c /* 2 */), d: (/* 3 */ e.f) = 2 } = y);
+[(/* 1 */ a.b), , c] = d;
+for ([(/* 1 */ a.b)] of c) {}
+
+== should keep the line comments in the parens within a destructuring assignment ==
+[(// 1
+    a.b), c] = y;
+[
+    (
+        // 2
+        a.b
+        // 3
+    ),
+    c,
+
+    (d.e),
+] = y;
+
+[expect]
+[
+    ( // 1
+        a.b
+    ),
+    c,
+] = y;
+[
+    (
+        // 2
+        a.b
+        // 3
+    ),
+    c,
+
+    (d.e),
+] = y;
+
+== should keep an ignored destructuring target as is ==
+[
+    // dprint-ignore
+    (a . b),
+    (c . d),
+] = y;
+
+[expect]
+[
+    // dprint-ignore
+    (a . b),
+    (c.d),
+] = y;
+
+== should remove the extra parens around a destructuring assignment ==
+(({ a } = b));
+((({ a } = b)));
+x = (({ a } = b));
+
+[expect]
+({ a } = b);
+({ a } = b);
+x = ({ a } = b);
+
+== should keep a comment after the parens before the operator ==
+(a) /* 1 */ = 1;
+(a.b) /* 2 */ = 1;
+(a.b) // 3
++= 1;
+for ((a) /* 4 */ of b) {}
+
+[expect]
+a /* 1 */ = 1;
+(a.b) /* 2 */ = 1;
+(a.b) // 3
+ += 1;
+for (a /* 4 */ of b) {}

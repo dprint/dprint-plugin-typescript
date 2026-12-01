@@ -1,0 +1,15 @@
+== should order the modifiers ==
+class A {
+    readonly public x;
+    override static y;
+    async static m() {}
+}
+abstract declare class B {}
+
+[expect]
+class A {
+    public readonly x;
+    static override y;
+    static async m() {}
+}
+declare abstract class B {}

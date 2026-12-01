@@ -1,0 +1,15 @@
+== should keep the parens around type assertions and non-null expressions ==
+(a as any) = 1;
+(<any>a) = 1;
+(a satisfies any) = 1;
+(a!) = 1;
+[(a as any), (b!)] = c;
+({ a: (b as any) } = c);
+
+[expect]
+(a as any) = 1;
+(<any> a) = 1;
+(a satisfies any) = 1;
+(a!) = 1;
+[(a as any), (b!)] = c;
+({ a: (b as any) } = c);

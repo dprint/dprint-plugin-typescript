@@ -1,0 +1,30 @@
+-- file.js --
+== should keep the parens when a comment in them is on a different line ==
+(a.b // 1
+)++;
+(
+    // 1
+    a.b
+)--;
+++(a.b // 1
+);
+
+[expect]
+(
+    a.b // 1
+)++;
+(
+    // 1
+    a.b
+)--;
+++(
+    a.b // 1
+);
+
+== should remove the parens when a comment in them is on the same line ==
+(a.b /* 1 */)++;
+(/* 1 */ a.b)--;
+
+[expect]
+a.b /* 1 */++;
+/* 1 */ a.b--;

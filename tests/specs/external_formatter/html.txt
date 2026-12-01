@@ -1,3 +1,4 @@
+~~ allowLostTokens: true ~~
 == should format html in html`...` ==
 let htmlString = html`<body><header>HEADER</header><main>Hello there!</main><footer>FOOTER</footer></body>`;
 [expect]

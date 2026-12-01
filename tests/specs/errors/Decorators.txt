@@ -1,0 +1,21 @@
+~~ expectError: true ~~
+== should error for a decorator on an export without a class (skip-format-twice) ==
+@dec
+export {};
+
+[expect]
+Decorators are not valid here at line 1
+
+== should error for a decorator on an export assignment (skip-format-twice) ==
+@dec
+export = a;
+
+[expect]
+Decorators are not valid here at line 1
+
+== should error for a decorator on a default export of an expression (skip-format-twice) ==
+@dec
+export default 1;
+
+[expect]
+Decorators are not valid here at line 1

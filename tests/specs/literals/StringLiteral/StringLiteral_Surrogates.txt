@@ -1,0 +1,8 @@
+-- file.js --
+== should format a lone surrogate before a braced escape ==
+const r = "\uDC18\uD83D\u{1F438}";
+a(/[\u{1F418}\u{1F438}]+/u.exec("\uDC18\uD83D\u{1F438}"));
+
+[expect]
+const r = "\uDC18\uD83D\u{1F438}";
+a(/[\u{1F418}\u{1F438}]+/u.exec("\uDC18\uD83D\u{1F438}"));

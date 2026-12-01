@@ -1,0 +1,16 @@
+== should format a with clause on the line after the module specifier ==
+import x from "x"
+with { type: "json" };
+export * from "x"
+with { type: "json" };
+export { y } from "y"
+with { type: "json" };
+import "x"
+with
+{};
+
+[expect]
+import x from "x" with { type: "json" };
+export * from "x" with { type: "json" };
+export { y } from "y" with { type: "json" };
+import "x" with {};

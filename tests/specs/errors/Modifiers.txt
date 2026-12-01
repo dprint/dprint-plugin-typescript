@@ -1,0 +1,222 @@
+~~ expectError: true ~~
+== should error for declare on an auto accessor (skip-format-twice) ==
+class A {
+    declare accessor x;
+}
+
+[expect]
+'accessor' modifier cannot be used with 'declare' modifier. at file:///file.ts:2:5
+
+      declare accessor x;
+      ~~~~~~~
+
+== should error for readonly on an auto accessor (skip-format-twice) ==
+class A {
+    readonly accessor x;
+}
+
+[expect]
+'accessor' modifier cannot be used with 'readonly' modifier. at file:///file.ts:2:5
+
+      readonly accessor x;
+      ~~~~~~~~
+
+== should error for an optional auto accessor (skip-format-twice) ==
+class A {
+    accessor x?;
+}
+
+[expect]
+An 'accessor' property cannot be declared optional. at file:///file.ts:2:15
+
+      accessor x?;
+                ~
+
+== should error for declare on a method (skip-format-twice) ==
+class A {
+    declare m();
+}
+
+[expect]
+'declare' modifier cannot appear on class elements of this kind. at file:///file.ts:2:5
+
+      declare m();
+      ~~~~~~~
+
+== should error for readonly on a method (skip-format-twice) ==
+class A {
+    readonly m() {}
+}
+
+[expect]
+'readonly' modifier can only appear on a property declaration or index signature. at file:///file.ts:2:5
+
+      readonly m() {}
+      ~~~~~~~~
+
+== should error for declare on a getter (skip-format-twice) ==
+class A {
+    declare get x();
+}
+
+[expect]
+'declare' modifier cannot be used here. at file:///file.ts:2:5
+
+      declare get x();
+      ~~~~~~~
+
+== should error for async on a property (skip-format-twice) ==
+class A {
+    async x = 1;
+}
+
+[expect]
+'async' modifier cannot be used here. at file:///file.ts:2:5
+
+      async x = 1;
+      ~~~~~
+
+== should error for const on a property (skip-format-twice) ==
+class A {
+    const x = 1;
+}
+
+[expect]
+A class member cannot have the 'const' keyword. at file:///file.ts:2:5
+
+      const x = 1;
+      ~~~~~
+
+== should error for duplicate accessibility modifiers (skip-format-twice) ==
+class A {
+    private public x;
+}
+
+[expect]
+Accessibility modifier already seen. at file:///file.ts:2:13
+
+      private public x;
+              ~~~~~~
+
+== should error for a duplicate modifier (skip-format-twice) ==
+class A {
+    override override x;
+}
+
+[expect]
+'override' modifier already seen. at file:///file.ts:2:14
+
+      override override x;
+               ~~~~~~~~
+
+== should error for a modifier on a parameter (skip-format-twice) ==
+function f(declare a) {}
+
+[expect]
+'declare' modifier cannot appear on a parameter. at file:///file.ts:1:12
+
+  function f(declare a) {}
+             ~~~~~~~
+
+== should error for a modifier on a type parameter (skip-format-twice) ==
+type A<public T> = T;
+
+[expect]
+'public' modifier cannot be used on a type parameter. at file:///file.ts:1:8
+
+  type A<public T> = T;
+         ~~~~~~
+
+== should error for a modifier on a type member (skip-format-twice) ==
+interface A {
+    static x;
+}
+
+[expect]
+'static' modifier cannot appear on a type member. at file:///file.ts:2:5
+
+      static x;
+      ~~~~~~
+
+== should error for a modifier on an object member (skip-format-twice) ==
+({ readonly a: 1 });
+
+[expect]
+'readonly' modifier cannot be used here. at file:///file.ts:1:4
+
+  ({ readonly a: 1 });
+     ~~~~~~~~
+
+== should error for a modifier on a declaration (skip-format-twice) ==
+async class A {}
+
+[expect]
+'async' modifier cannot be used here. at file:///file.ts:1:1
+
+  async class A {}
+  ~~~~~
+
+== should error for declare on an import equals declaration (skip-format-twice) ==
+declare import a = b;
+
+[expect]
+A 'declare' modifier cannot be used with an import declaration. at file:///file.ts:1:1
+
+  declare import a = b;
+  ~~~~~~~
+
+== should error for const on a type member (skip-format-twice) ==
+let value: { const key: string };
+
+[expect]
+'const' modifier cannot appear on a type member. at file:///file.ts:1:14
+
+  let value: { const key: string };
+               ~~~~~
+
+== should error for const on an index signature (skip-format-twice) ==
+interface A {
+    const [key: string]: number;
+}
+
+[expect]
+'const' modifier cannot appear on an index signature. at file:///file.ts:2:5
+
+      const [key: string]: number;
+      ~~~~~
+
+== should error for a duplicate const on a type parameter (skip-format-twice) ==
+const f = <const const T>() => {};
+
+[expect]
+'const' modifier already seen. at file:///file.ts:1:18
+
+  const f = <const const T>() => {};
+                   ~~~~~
+
+== should error for a modifier on a static block (skip-format-twice) ==
+class A {
+    public static {}
+}
+
+[expect]
+Modifiers cannot appear here. at file:///file.ts:2:5
+
+      public static {}
+      ~~~~~~
+
+== should error for default on a class member (skip-format-twice) ==
+class A {
+    default x;
+}
+
+[expect]
+The 'default' modifier cannot be used on a class member at line 2
+
+== should error for const on a constructor (skip-format-twice) ==
+class A {
+    const constructor() {}
+}
+
+[expect]
+The 'const' modifier cannot be used on a class member at line 2

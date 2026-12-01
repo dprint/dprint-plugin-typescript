@@ -1,0 +1,45 @@
+~~ expectError: true ~~
+== should error for a class that extends multiple classes (skip-format-twice) ==
+class A extends B, C {}
+
+[expect]
+Classes can only extend a single class. at file:///file.ts:1:20
+
+  class A extends B, C {}
+                     ~
+
+== should error for multiple extends clauses (skip-format-twice) ==
+class A extends B extends C {}
+
+[expect]
+'extends' clause already seen at file:///file.ts:1:19
+
+  class A extends B extends C {}
+                    ~~~~~~~
+
+== should error for an interface with an implements clause (skip-format-twice) ==
+interface A extends B implements C {}
+
+[expect]
+Interface declaration cannot have 'implements' clause. at file:///file.ts:1:23
+
+  interface A extends B implements C {}
+                        ~~~~~~~~~~
+
+== should error for an empty extends clause (skip-format-twice) ==
+interface A extends {}
+
+[expect]
+'extends' list cannot be empty. at file:///file.ts:1:13
+
+  interface A extends {}
+              ~~~~~~~
+
+== should error for an interface that extends an expression (skip-format-twice) ==
+interface A extends B() {}
+
+[expect]
+An interface can only extend an identifier/qualified-name with optional type arguments. at file:///file.ts:1:21
+
+  interface A extends B() {}
+                      ~~~

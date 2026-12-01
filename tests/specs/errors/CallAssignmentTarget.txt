@@ -1,0 +1,73 @@
+-- file.js --
+~~ expectError: true ~~
+== should error for a call as the target of an assignment (skip-format-twice) ==
+f() = 1;
+
+[expect]
+Cannot assign to this expression at file:///file.js:1:1
+
+  f() = 1;
+  ~~~
+
+== should error for a call as the target of an assignment with parens around the call (skip-format-twice) ==
+(f()) = 1;
+
+[expect]
+Cannot assign to this expression at file:///file.js:1:2
+
+  (f()) = 1;
+   ~~~
+
+== should error for a call as the target of a compound assignment (skip-format-twice) ==
+f() += 1;
+
+[expect]
+Cannot assign to this expression at file:///file.js:1:1
+
+  f() += 1;
+  ~~~
+
+== should error for a call as the target of a postfix update (skip-format-twice) ==
+f()++;
+
+[expect]
+Cannot assign to this expression at file:///file.js:1:1
+
+  f()++;
+  ~~~
+
+== should error for a call as the target of a prefix update (skip-format-twice) ==
+--f();
+
+[expect]
+Cannot assign to this expression at file:///file.js:1:3
+
+  --f();
+    ~~~
+
+== should error for a call as the target of a for of statement (skip-format-twice) ==
+for (f() of []) {}
+
+[expect]
+Cannot assign to this expression at file:///file.js:1:6
+
+  for (f() of []) {}
+       ~~~
+
+== should error for a call as the target of a for in statement (skip-format-twice) ==
+for (f() in {}) {}
+
+[expect]
+Cannot assign to this expression at file:///file.js:1:6
+
+  for (f() in {}) {}
+       ~~~
+
+== should error for a call as the target of a logical assignment (skip-format-twice) ==
+f() &&= 1;
+
+[expect]
+Cannot assign to this expression at file:///file.js:1:1
+
+  f() &&= 1;
+  ~~~

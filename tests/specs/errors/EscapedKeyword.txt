@@ -1,0 +1,40 @@
+~~ expectError: true ~~
+== should error for an escaped keyword (skip-format-twice) ==
+aw\u0061it 1;
+
+[expect]
+Keywords cannot contain escape characters at file:///file.ts:1:1
+
+  aw\u0061it 1;
+  ~~~~~~~~~~
+
+== should error for an escaped operator (skip-format-twice) ==
+a \u0069n b;
+
+[expect]
+Keywords cannot contain escape characters at file:///file.ts:1:3
+
+  a \u0069n b;
+    ~~~~~~~
+
+== should error for an escaped yield in a generator (skip-format-twice) ==
+function* g() {
+    void yi\u0065ld;
+}
+
+[expect]
+Cannot use `yield` as an identifier in a generator context at file:///file.ts:2:10
+
+      void yi\u0065ld;
+           ~~~~~~~~~~
+
+== should error for await as an identifier in an async function (skip-format-twice) ==
+async function f() {
+    var await;
+}
+
+[expect]
+Cannot use `await` as an identifier in an async context at file:///file.ts:2:9
+
+      var await;
+          ~~~~~

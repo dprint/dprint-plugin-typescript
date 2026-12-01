@@ -1,0 +1,18 @@
+~~ expectError: true ~~
+== should error for await on a for statement (skip-format-twice) ==
+for await (;;) {}
+
+[expect]
+await can only be used in conjunction with `for...of` statements at file:///file.ts:1:1
+
+  for await (;;) {}
+  ~~~~~~~~~~~~~~
+
+== should error for await on a for in statement (skip-format-twice) ==
+for await (const a in b) {}
+
+[expect]
+await can only be used in conjunction with `for...of` statements at file:///file.ts:1:1
+
+  for await (const a in b) {}
+  ~~~~~~~~~~~~~~~~~~~~~~~~

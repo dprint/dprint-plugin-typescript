@@ -69,16 +69,6 @@ with   (  obj  )   {
 [|    call(a);|]
 }
 
-== should format the statement holding an export default specifier ==
-export   *   from   "b";
-export   [|v|]   from   "mod";
-const  x  =  1;
-
-[expect]
-export   *   from   "b";
-[|export v from "mod";|]
-const  x  =  1;
-
 == should format a with statement at the top level ==
 var   a  =  1;
 [|with   (  obj  )   {

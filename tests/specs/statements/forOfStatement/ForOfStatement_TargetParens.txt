@@ -1,0 +1,64 @@
+-- file.js --
+== should keep the parens around async, let, and member expressions ==
+for ((async) of a) {}
+for ((let) of a) {}
+for ((let.x) of a) {}
+for ((a.b) of c) {}
+for ((let) in a) {}
+for ((let[0]) in a) {}
+for ((a.b) in c) {}
+
+[expect]
+for ((async) of a) {}
+for ((let) of a) {}
+for ((let.x) of a) {}
+for ((a.b) of c) {}
+for ((let) in a) {}
+for ((let[0]) in a) {}
+for ((a.b) in c) {}
+
+== should remove the parens around async in a for await of statement ==
+async function f() {
+    for await ((async) of a) {}
+}
+
+[expect]
+async function f() {
+    for await (async of a) {}
+}
+
+== should remove the parens around an identifier ==
+for ((a) of b) {}
+for ((a) in b) {}
+
+[expect]
+for (a of b) {}
+for (a in b) {}
+
+== should keep the comments around the parens of the left side in place ==
+for /* 1 */ ((a) of b) {}
+for (/* 1 */ (a) of b) {}
+for /* 1 */ ((a) in b) {}
+for (/* 1 */ (a) in b) {}
+for /* 1 */ ((a.b) of c) {}
+for (/* 1 */ (a.b) of c) {}
+for (/* 1 */ (async) of c) {}
+
+[expect]
+for /* 1 */ (a of b) {}
+for (/* 1 */ a of b) {}
+for /* 1 */ (a in b) {}
+for (/* 1 */ a in b) {}
+for /* 1 */ ((a.b) of c) {}
+for (/* 1 */ (a.b) of c) {}
+for (/* 1 */ (async) of c) {}
+
+== should keep the comments before the parens of the left side in a for await of statement ==
+async function f() {
+    for /* 1 */ await /* 2 */ ((a) of b) {}
+}
+
+[expect]
+async function f() {
+    for /* 1 */ await /* 2 */ (a of b) {}
+}

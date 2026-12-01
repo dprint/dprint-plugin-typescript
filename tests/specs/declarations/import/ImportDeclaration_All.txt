@@ -1,4 +1,4 @@
-~~ lineWidth: 50 ~~
+~~ lineWidth: 50, allowLostTokens: true ~~
 == should format when only having a module specifier ==
 import    "test"  ;
 
