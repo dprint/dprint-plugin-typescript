@@ -315,7 +315,7 @@ pub(super) fn gen_static_block<'a>(node: &'a StaticBlock<'a>, context: &mut Cont
         |stmts, context| gen_statements(SourceRange::new(block_range.start + 1, block_range.end - 1), stmts, context),
         GenBlockOptions {
           range: Some(block_range),
-          children: node.body.iter().map(|x| x.into_node()).collect(),
+          children: node.body.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
           block_padding: context.config.static_block_block_padding,
           keep_blank_lines_before_close_token_comments: true,
         },
@@ -504,7 +504,7 @@ pub(super) fn gen_line_breaking_comments_in_modifiers<'a>(
     .iter()
     .flat_map(|token| token.leading_comments_fast(program))
     .filter(|comment| !context.has_handled_comment(comment))
-    .collect::<Vec<_>>();
+    .collect_in::<BumpVec<_>>(context.arena.bump());
   let has_line_break = comments
     .iter()
     .any(|c| c.kind == CommentKind::Line || c.start_line_fast(program) != c.end_line_fast(program));

@@ -58,10 +58,10 @@ pub(super) fn gen_leading_comments_on_previous_lines<'a>(node: &SourceRange, con
   gen_comments_as_statements(unhandled_comments.into_iter(), None, context)
 }
 
-pub(super) fn get_leading_comments_on_previous_lines<'a>(node: &SourceRange, context: &mut Context<'a>) -> Vec<&'a Comment<'a>> {
+pub(super) fn get_leading_comments_on_previous_lines<'a>(node: &SourceRange, context: &mut Context<'a>) -> BumpVec<'a, &'a Comment<'a>> {
   let leading_comments = node.leading_comments_fast(context.program);
   if leading_comments.is_empty() {
-    return Vec::new(); // avoid extra calculations
+    return BumpVec::new_in(context.arena.bump()); // avoid extra calculations
   }
   let node_start_line = node.start_line_fast(context.program);
   let previous_token_line = node.previous_token_fast(context.program).map(|t| t.end_line_fast(context.program));
@@ -70,35 +70,35 @@ pub(super) fn get_leading_comments_on_previous_lines<'a>(node: &SourceRange, con
       let line = c.start_line_fast(context.program);
       line < node_start_line && previous_token_line.map(|line| line < node_start_line).unwrap_or(true)
     })
-    .collect::<Vec<_>>()
+    .collect_in(context.arena.bump())
 }
 
-pub(super) fn get_leading_comments_on_same_line<'a>(node: &SourceRange, context: &mut Context<'a>) -> Vec<&'a Comment<'a>> {
+pub(super) fn get_leading_comments_on_same_line<'a>(node: &SourceRange, context: &mut Context<'a>) -> BumpVec<'a, &'a Comment<'a>> {
   let leading_comments = node.leading_comments_fast(context.program);
   if leading_comments.is_empty() {
-    Vec::new()
+    BumpVec::new_in(context.arena.bump())
   } else {
     let node_start_line = node.start_line_fast(context.program);
     leading_comments
       .filter(|c| c.start_line_fast(context.program) == node_start_line)
-      .collect::<Vec<_>>()
+      .collect_in(context.arena.bump())
   }
 }
 
-pub(super) fn get_trailing_comments_on_same_line<'a>(node: &SourceRange, context: &mut Context<'a>) -> Vec<&'a Comment<'a>> {
+pub(super) fn get_trailing_comments_on_same_line<'a>(node: &SourceRange, context: &mut Context<'a>) -> BumpVec<'a, &'a Comment<'a>> {
   let trailing_comments = node.trailing_comments_fast(context.program);
   if trailing_comments.is_empty() {
-    Vec::new()
+    BumpVec::new_in(context.arena.bump())
   } else {
     let node_start_line = node.start_line_fast(context.program);
     trailing_comments
       .take_while(|c| c.start_line_fast(context.program) == node_start_line)
-      .collect::<Vec<_>>()
+      .collect_in(context.arena.bump())
   }
 }
 
-pub(super) fn get_trailing_comments_as_statements<'a>(node: &SourceRange, context: &mut Context<'a>) -> Vec<&'a Comment<'a>> {
-  let mut comments = Vec::new();
+pub(super) fn get_trailing_comments_as_statements<'a>(node: &SourceRange, context: &mut Context<'a>) -> BumpVec<'a, &'a Comment<'a>> {
+  let mut comments = BumpVec::new_in(context.arena.bump());
   let node_end_line = node.end_line_fast(context.program);
   for comment in node.trailing_comments_fast(context.program) {
     if !context.has_handled_comment(comment) && node_end_line < comment.end_line_fast(context.program) {
@@ -174,8 +174,8 @@ pub(super) fn gen_comments_between_lines_indented<'a>(start_between_pos: SourceP
 
   return items;
 
-  fn get_comments_between_lines<'a>(previous_token_end: SourcePos, context: &mut Context<'a>) -> Vec<&'a Comment<'a>> {
-    let mut comments = Vec::new();
+  fn get_comments_between_lines<'a>(previous_token_end: SourcePos, context: &mut Context<'a>) -> BumpVec<'a, &'a Comment<'a>> {
+    let mut comments = BumpVec::new_in(context.arena.bump());
     let trailing_comments = previous_token_end.trailing_comments_fast(context.program);
     if !trailing_comments.is_empty() {
       let next_token_pos = context.token_finder.get_next_token_pos_after(&previous_token_end);
@@ -263,7 +263,7 @@ pub(super) fn gen_trailing_comments_if_line_comment_same_line<'a>(node: &SourceR
   }
 }
 
-pub(super) fn gen_comments_same_line<'a>(comments: Vec<&'a Comment<'a>>, context: &mut Context<'a>) -> PrintItems<'a> {
+pub(super) fn gen_comments_same_line<'a>(comments: BumpVec<'a, &'a Comment<'a>>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
   let mut had_comment_last = false;
   for comment in comments {
@@ -363,10 +363,10 @@ pub(super) fn gen_comment<'a>(comment: &'a Comment<'a>, context: &mut Context<'a
 pub(super) fn gen_js_doc_or_multiline_block<'a>(comment: &'a Comment<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   debug_assert_eq!(comment.kind, CommentKind::Block);
   let is_js_doc = comment.text.starts_with('*');
-  return lines_to_print_items(context.arena, is_js_doc, build_lines(comment, is_js_doc));
+  return lines_to_print_items(context.arena, is_js_doc, build_lines(context.arena, comment, is_js_doc));
 
-  fn build_lines<'a>(comment: &Comment<'a>, is_js_doc: bool) -> Vec<&'a str> {
-    let mut lines: Vec<&'a str> = Vec::new();
+  fn build_lines<'a>(arena: &'a Arena, comment: &Comment<'a>, is_js_doc: bool) -> BumpVec<'a, &'a str> {
+    let mut lines: BumpVec<'a, &'a str> = BumpVec::new_in(arena.bump());
     let mut markdown_state = JsDocMarkdownState::default();
     let mut comment_lines = utils::split_lines(comment.text)
       .map(|line| {
@@ -478,7 +478,7 @@ pub(super) fn gen_js_doc_or_multiline_block<'a>(comment: &'a Comment<'a>, contex
     }
   }
 
-  fn lines_to_print_items<'a>(arena: &'a Arena, is_js_doc: bool, lines: Vec<&'a str>) -> PrintItems<'a> {
+  fn lines_to_print_items<'a>(arena: &'a Arena, is_js_doc: bool, lines: BumpVec<'a, &'a str>) -> PrintItems<'a> {
     let mut items = PrintItems::new(arena);
 
     items.push_sc(sc!("/*"));
@@ -557,13 +557,13 @@ pub(super) fn get_trailing_comments_same_line<'a>(
   node: &SourceRange,
   trailing_comments: CommentsIterator<'a>,
   context: &mut Context<'a>,
-) -> Vec<&'a Comment<'a>> {
+) -> BumpVec<'a, &'a Comment<'a>> {
   // use the roslyn definition of trailing comments
   let node_end_line = node.end_line_fast(context.program);
   let trailing_comments_on_same_line = trailing_comments
     .into_iter()
     .filter(|c| c.start_line_fast(context.program) <= node_end_line) // less than or equal instead of just equal in order to include "forgotten" comments
-    .collect::<Vec<_>>();
+    .collect_in::<BumpVec<_>>(context.arena.bump());
 
   // don't do extra work
   if trailing_comments_on_same_line.is_empty() {
@@ -581,7 +581,10 @@ pub(super) fn get_trailing_comments_same_line<'a>(
     let next_token_pos = context.token_finder.get_next_token_pos_after(&comma_end);
     let next_token_pos_line_start = next_token_pos.start_line_fast(context.program);
     if next_token_pos_line_start == node_end_line {
-      return trailing_comments_on_same_line.into_iter().filter(|c| c.start() < comma_end).collect::<Vec<_>>();
+      return trailing_comments_on_same_line
+        .into_iter()
+        .filter(|c| c.start() < comma_end)
+        .collect_in(context.arena.bump());
     }
     // a jsdoc after the comma that spans multiple lines documents the value that follows it,
     // so it and the comments after it belong to that value instead
@@ -593,7 +596,7 @@ pub(super) fn get_trailing_comments_same_line<'a>(
         .iter()
         .position(|c| c.start() >= comma_end && is_multi_line_js_doc(c, context.program));
       if let Some(index) = first_js_doc_index {
-        return trailing_comments_on_same_line.into_iter().take(index).collect();
+        return trailing_comments_on_same_line.into_iter().take(index).collect_in(context.arena.bump());
       }
     }
   }
@@ -611,7 +614,7 @@ pub(super) fn get_trailing_comments_before_comma<'a>(
   node: &SourceRange,
   trailing_comments: CommentsIterator<'a>,
   context: &mut Context<'a>,
-) -> Option<(&'a TokenAndSpan, Vec<&'a Comment<'a>>)> {
+) -> Option<(&'a TokenAndSpan, BumpVec<'a, &'a Comment<'a>>)> {
   let program = context.program;
   let node_end_line = node.end_line_fast(program);
   let mut comments = trailing_comments.filter(|c| c.start_line_fast(program) > node_end_line).peekable();
@@ -622,20 +625,22 @@ pub(super) fn get_trailing_comments_before_comma<'a>(
     return None;
   }
   let comma_token = context.token_finder.get_next_token_if_comma(&node.range())?;
-  let comments = comments.filter(|c| c.start() < comma_token.start()).collect::<Vec<_>>();
+  let comments = comments
+    .filter(|c| c.start() < comma_token.start())
+    .collect_in::<BumpVec<_>>(context.arena.bump());
   (!comments.is_empty()).then_some((comma_token, comments))
 }
 
 /// Gets the comments between a token and the token before it.
-pub(super) fn get_comments_before_token<'a>(token: &TokenAndSpan, context: &Context<'a>) -> Vec<&'a Comment<'a>> {
+pub(super) fn get_comments_before_token<'a>(token: &TokenAndSpan, context: &Context<'a>) -> BumpVec<'a, &'a Comment<'a>> {
   let program = context.program;
   match token.previous_token_fast(program) {
     Some(previous_token) => previous_token
       .end()
       .trailing_comments_fast(program)
       .chain(token.start().leading_comments_fast(program))
-      .collect(),
-    None => Vec::new(),
+      .collect_in(context.arena.bump()),
+    None => BumpVec::new_in(context.arena.bump()),
   }
 }
 
@@ -672,7 +677,7 @@ pub(super) fn has_comment_on_later_line_before_comma(node: Node, program: Progra
 
 pub(super) fn gen_comments_after_comma<'a>(
   previous: &SourceRange,
-  comments: Vec<&'a Comment<'a>>,
+  comments: BumpVec<'a, &'a Comment<'a>>,
   comma_token: &TokenAndSpan,
   context: &mut Context<'a>,
 ) -> PrintItems<'a> {

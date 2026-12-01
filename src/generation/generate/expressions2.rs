@@ -583,7 +583,7 @@ pub(super) fn gen_object_lit<'a>(node: &'a ObjectExpression<'a>, context: &mut C
       gen_object_like_node(
         GenObjectLikeNodeOptions {
           node: node.into_node(),
-          members: node.properties.iter().map(|x| x.into_node()).collect(),
+          members: node.properties.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
           separator: context.config.object_expression_trailing_commas.into(),
           prefer_hanging: context.config.object_expression_prefer_hanging,
           prefer_single_line: context.config.object_expression_prefer_single_line,
@@ -860,7 +860,11 @@ pub(super) fn starts_with_let_ident<'a>(expr: &Expression<'a>, context: &Context
 pub(super) fn gen_sequence_expr<'a>(node: &'a SequenceExpression<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   gen_separated_values(
     GenSeparatedValuesParams {
-      nodes: node.expressions.iter().map(|x| NodeOrSeparator::Node(x.into_node())).collect(),
+      nodes: node
+        .expressions
+        .iter()
+        .map(|x| NodeOrSeparator::Node(x.into_node()))
+        .collect_in(context.arena.bump()),
       prefer_hanging: context.config.sequence_expression_prefer_hanging,
       force_use_new_lines: is_node_definitely_above_line_width(node.range(), context),
       blank_lines: ListBlankLines::Remove,

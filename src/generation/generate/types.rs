@@ -797,7 +797,7 @@ pub(super) fn gen_tuple_type<'a>(node: &'a TSTupleType<'a>, context: &mut Contex
     GenArrayLikeNodesOptions {
       node: node.into_node(),
       range: node.range(),
-      nodes: node.element_types.iter().map(|x| Some(x.into_node())).collect(),
+      nodes: node.element_types.iter().map(|x| Some(x.into_node())).collect_in(context.arena.bump()),
       prefer_hanging,
       line_per_element: true,
       prefer_single_line: context.config.tuple_type_prefer_single_line,
@@ -865,7 +865,7 @@ pub(super) fn gen_type_param<'a>(node: &'a TSTypeParameter<'a>, context: &mut Co
 }
 
 pub(super) fn gen_type_parameters<'a>(node: TypeParamNode<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let params = node.params();
+  let params = node.params(context.arena);
   let force_use_new_lines = get_use_new_lines(&node, &params, context);
   let mut items = PrintItems::new(context.arena);
   let prefer_hanging_config = context.config.type_parameters_prefer_hanging;
@@ -878,7 +878,7 @@ pub(super) fn gen_type_parameters<'a>(node: TypeParamNode<'a>, context: &mut Con
   items.push_sc(sc!("<"));
   items.extend(gen_separated_values(
     GenSeparatedValuesParams {
-      nodes: params.into_iter().map(NodeOrSeparator::Node).collect(),
+      nodes: params.into_iter().map(NodeOrSeparator::Node).collect_in(context.arena.bump()),
       prefer_hanging,
       force_use_new_lines,
       blank_lines: ListBlankLines::Remove,
@@ -1042,7 +1042,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
       // For each pair (between types[i-1] and types[i], i >= 1), decide whether the
       // separator should be at the end of the previous line (SameLine) or at the
       // start of the next line (NextLine). Index 0 is unused.
-      let pair_positions: Vec<OperatorPosition> = node
+      let pair_positions: BumpVec<'a, OperatorPosition> = node
         .types
         .iter()
         .enumerate()
@@ -1053,7 +1053,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
             resolve_pair_position(&node, i, type_node, operator_position, separator.text, context)
           }
         })
-        .collect();
+        .collect_in(arena.bump());
 
       // Whether to emit the conditional leading separator on the first value when
       // wrapping. NextLine = always (current behavior, leading-`|` hanging style).
@@ -1218,7 +1218,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
 
   /// Gets the comments between a separator and the type after it that are on the lines
   /// between the two.
-  fn get_own_line_comments_after_separator<'a>(separator_token: &TokenAndSpan, type_node: &TSType<'a>, context: &Context<'a>) -> Vec<&'a Comment<'a>> {
+  fn get_own_line_comments_after_separator<'a>(separator_token: &TokenAndSpan, type_node: &TSType<'a>, context: &Context<'a>) -> BumpVec<'a, &'a Comment<'a>> {
     let program = context.program;
     let separator_line = separator_token.end_line_fast(program);
     let type_start_line = type_node.start_line_fast(program);
@@ -1229,7 +1229,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
       .filter(|comment| {
         comment.start_line_fast(program) > separator_line && (comment.kind == CommentKind::Line || comment.end_line_fast(program) < type_start_line)
       })
-      .collect::<Vec<_>>();
+      .collect_in::<BumpVec<_>>(context.arena.bump());
     comments.sort_by_key(|comment| comment.start());
     comments
   }

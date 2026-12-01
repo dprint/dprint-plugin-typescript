@@ -125,19 +125,19 @@ pub fn nodes_have_only_spaces_between<'a>(previous_node: Node<'a>, next_node: No
 }
 
 /// Gets the jsx children between the two jsx children.
-pub fn get_siblings_between<'a>(node_a: Node<'a>, node_b: Node<'a>, program: ProgramInfo<'a>) -> Vec<Node<'a>> {
+pub fn get_siblings_between<'a>(node_a: Node<'a>, node_b: Node<'a>, program: ProgramInfo<'a>) -> impl Iterator<Item = Node<'a>> {
   let children: &'a [JSXChild<'a>] = match node_a.parent(program) {
     Some(Node::JSXElement(element)) => &element.children,
     Some(Node::JSXFragment(fragment)) => &fragment.children,
-    _ => return Vec::new(),
+    _ => &[],
   };
-  let children = children.iter().map(|c| c.into_node()).collect::<Vec<_>>();
-  let a_index = children.iter().position(|c| c.is_same(node_a));
-  let b_index = children.iter().position(|c| c.is_same(node_b));
-  match (a_index, b_index) {
-    (Some(a_index), Some(b_index)) if a_index < b_index => children[a_index + 1..b_index].to_vec(),
-    _ => Vec::new(),
-  }
+  let a_index = children.iter().position(|c| c.into_node().is_same(node_a));
+  let b_index = children.iter().position(|c| c.into_node().is_same(node_b));
+  let siblings_between = match (a_index, b_index) {
+    (Some(a_index), Some(b_index)) if a_index < b_index => &children[a_index + 1..b_index],
+    _ => &[],
+  };
+  siblings_between.iter().map(|c| c.into_node())
 }
 
 pub fn has_jsx_space_expr_text(node: Node, program: ProgramInfo) -> bool {
@@ -170,12 +170,9 @@ pub fn get_jsx_space_expr_space_count(node: Node, program: ProgramInfo) -> usize
 }
 
 pub fn count_spaces_between_jsx_children<'a>(previous_node: Node<'a>, next_node: Node<'a>, program: ProgramInfo<'a>) -> usize {
-  let all_siblings_between = get_siblings_between(previous_node, next_node, program);
-  let siblings_between = all_siblings_between
-    .into_iter()
+  let siblings_between = get_siblings_between(previous_node, next_node, program)
     // ignore empty JSXText
-    .filter(|n| !crate::utils::is_jsx_whitespace(n.text_fast(program)))
-    .collect::<Vec<_>>();
+    .filter(|n| !crate::utils::is_jsx_whitespace(n.text_fast(program)));
 
   let mut count = 0;
   let mut previous_node = previous_node;

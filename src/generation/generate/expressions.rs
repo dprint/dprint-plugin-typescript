@@ -15,7 +15,7 @@ pub(super) fn gen_array_expr<'a>(node: &'a ArrayExpression<'a>, context: &mut Co
           ArrayExpressionElement::Elision(_) => None,
           elem => Some(elem.into_node()),
         })
-        .collect(),
+        .collect_in(context.arena.bump()),
       prefer_hanging: get_array_expr_prefer_hanging(node, context.config),
       line_per_element: context.config.array_expression_line_per_element,
       prefer_single_line: context.config.array_expression_prefer_single_line,
@@ -43,7 +43,7 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
   };
 
   fn gen_inner<'a>(node: &'a ArrowFunctionExpression<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-    if let Some(node) = get_curried_arrow_expr(node) {
+    if let Some(node) = get_curried_arrow_expr(node, context) {
       // handle arrow functions that are curried differently
       gen_curried_arrow(node, context)
     } else {
@@ -59,7 +59,7 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
     let mut last_header_start_lsil = None;
     let mut force_use_new_lines = false;
     let last_arrow = node.last_arrow();
-    let mut lines = Vec::with_capacity(node.signatures.len());
+    let mut lines = BumpVec::with_capacity_in(node.signatures.len(), context.arena.bump());
     for item in node.signatures.into_iter() {
       let range = item.range(context);
       let comment_items = gen_leading_comments_on_previous_lines(&range, context);
@@ -89,7 +89,7 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
       let end_ln = LineNumber::new("endCurry");
       items.push_info(start_ln);
       items.extend(gen_line_numbers_region_start(context.arena, &[end_ln]));
-      let lines = lines.into_iter().map(|l| l.into_rc_path()).collect::<Vec<_>>();
+      let lines = lines.into_iter().map(|l| l.into_rc_path()).collect_in::<BumpVec<_>>(context.arena.bump());
       items.push_condition(if_true_or(
         "multipleLinesCurrying",
         context
@@ -525,7 +525,7 @@ pub(super) fn gen_flattened_binary_expr<'a>(
   // A comment on its own line before an operand can't be kept when the operands are on the same
   // line, so that operand makes the expression multi-line. This isn't forced from the start like
   // above so it doesn't change the layout of an expression that's multi-line anyway.
-  let has_own_line_comment_before_operands = get_has_own_line_comment_before_operands(&flattened_binary_expr, context.program);
+  let has_own_line_comment_before_operands = get_has_own_line_comment_before_operands(&flattened_binary_expr, context);
   let indent_width = context.config.indent_width;
   let arena = context.arena;
   let binary_expr_start_il = IndentLevel::new("binExprStart");
@@ -539,7 +539,7 @@ pub(super) fn gen_flattened_binary_expr<'a>(
     Some((start, extra_indent_ref)) if start == node_start => context.nested_bin_expr_extra_indent.take().map(|_| extra_indent_ref),
     _ => None,
   };
-  let mut nested_operand_isols = Vec::new();
+  let mut nested_operand_isols = BumpVec::new_in(context.arena.bump());
   let operand_count = flattened_binary_expr.len();
   let multi_line_options = {
     let mut options = if line_per_expression {
@@ -698,9 +698,10 @@ pub(super) fn gen_flattened_binary_expr<'a>(
 
   /// Gets, for each operand, if a comment between it and the previous operand is on its own line
   /// (ex. `// c` in `a\n// c\n|| b`).
-  fn get_has_own_line_comment_before_operands<'a>(items: &[BinExprItem<'a>], program: ProgramInfo<'a>) -> Vec<bool> {
+  fn get_has_own_line_comment_before_operands<'a>(items: &[BinExprItem<'a>], context: &Context<'a>) -> BumpVec<'a, bool> {
+    let program = context.program;
     let operand_pairs = items.windows(2).map(|pair| has_own_line_comment_between_operands(&pair[0], &pair[1], program));
-    std::iter::once(false).chain(operand_pairs).collect()
+    std::iter::once(false).chain(operand_pairs).collect_in(context.arena.bump())
   }
 
   fn has_own_line_comment_between_operands<'a>(previous: &BinExprItem<'a>, item: &BinExprItem<'a>, program: ProgramInfo<'a>) -> bool {
@@ -790,7 +791,7 @@ pub(super) fn gen_flattened_binary_expr<'a>(
   /// Cancels the indent started at the end of the previous operand when this operand
   /// stays on the same line.
   fn gen_cancel_nested_operand_indent<'a>(
-    operand_isols: &mut Vec<IsStartOfLine>,
+    operand_isols: &mut BumpVec<'a, IsStartOfLine>,
     extra_indent_ref: ConditionReference,
     context: &Context<'a>,
   ) -> PrintItems<'a> {
@@ -1082,7 +1083,7 @@ pub(super) fn gen_class_expr<'a>(node: &'a Class<'a>, context: &mut Context<'a>)
       type_params: node.type_parameters.as_ref().map(|x| x.into_node()),
       super_class: node.heritage.as_ref().map(|x| (&x.expression).into_node()),
       super_type_params: node.heritage.as_ref().and_then(|x| x.type_arguments.as_ref()).map(|x| x.into_node()),
-      implements: node.implements.iter().map(|x| x.into_node()).collect(),
+      implements: node.implements.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
       members: get_class_members(&node.body, context),
       brace_position: if is_class_decl {
         context.config.class_declaration_brace_position

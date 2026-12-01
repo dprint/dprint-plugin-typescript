@@ -116,7 +116,7 @@ pub(super) fn gen_for_flattened_member_like_expr<'a>(node: FlattenedMemberLikeEx
   items.extend(gen_for_member_like_expr_item(&node.nodes[0], context, 0, total_items_len));
 
   // the first condition might not be printed when the first item is short, so check the first two
-  let mut multi_line_reevaluations = Vec::with_capacity(2);
+  let mut multi_line_reevaluations = BumpVec::with_capacity_in(2, context.arena.bump());
   for (i, item) in node.nodes.iter().enumerate().skip(1) {
     let force_use_new_line =
       !context.config.member_expression_prefer_single_line && node_helpers::get_use_new_lines_for_nodes(&node.nodes[i - 1], &node.nodes[i], context.program);
@@ -294,7 +294,7 @@ pub(super) fn gen_decorators<'a>(decorators: &'a [Decorator<'a>], separator: Dec
 
   let separated_values_result = gen_separated_values_with_result(
     GenSeparatedValuesParams {
-      nodes: decorators.iter().map(|p| NodeOrSeparator::Node(p.into_node())).collect(),
+      nodes: decorators.iter().map(|p| NodeOrSeparator::Node(p.into_node())).collect_in(context.arena.bump()),
       prefer_hanging: false, // would need to think about the design because prefer_hanging causes a hanging indent
       force_use_new_lines,
       blank_lines: ListBlankLines::Remove,
@@ -725,7 +725,8 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
           context,
         ));
       } else {
-        items.extend(gen_statements(inner_range, body_node.body.iter().map(|x| x.into_node()).collect(), context));
+        let stmts = body_node.body.iter().map(|x| x.into_node()).collect_in(context.arena.bump());
+        items.extend(gen_statements(inner_range, stmts, context));
       }
       items
     }));
@@ -873,8 +874,8 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
     matches!(stmt, oxc_ast::match_declaration!(Statement))
   }
 
-  fn get_header_trailing_comments<'a>(body_node: Node<'a>, context: &mut Context<'a>) -> Vec<&'a Comment<'a>> {
-    let mut comments = Vec::new();
+  fn get_header_trailing_comments<'a>(body_node: Node<'a>, context: &mut Context<'a>) -> BumpVec<'a, &'a Comment<'a>> {
+    let mut comments = BumpVec::new_in(context.arena.bump());
     if let Node::BlockStatement(block_stmt) = body_node {
       let comment_line = body_node.leading_comments_fast(context.program).find(|c| c.kind == CommentKind::Line);
       if let Some(comment) = comment_line {
@@ -914,7 +915,7 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
 pub(super) struct GenJsxWithOpeningAndClosingOptions<'a> {
   pub(super) opening_element: Node<'a>,
   pub(super) closing_element: Node<'a>,
-  pub(super) children: Vec<Node<'a>>,
+  pub(super) children: BumpVec<'a, Node<'a>>,
 }
 
 pub(super) struct GenJsxWithOpeningAndClosingResult<'a> {
@@ -991,7 +992,7 @@ pub(super) fn gen_jsx_with_opening_and_closing<'a>(
 
 pub(super) struct GenJsxChildrenOptions<'a> {
   pub(super) inner_range: SourceRange,
-  pub(super) children: Vec<Node<'a>>,
+  pub(super) children: BumpVec<'a, Node<'a>>,
   pub(super) parent_start_ln: LineNumber,
   pub(super) parent_end_ln: LineNumber,
   pub(super) force_use_multi_lines: bool,
@@ -1021,6 +1022,7 @@ pub(super) fn gen_jsx_children<'a>(opts: GenJsxChildrenOptions<'a>, context: &mu
     };
   }
 
+  let arena = context.arena;
   // Need to generate the children here so they only get generated once.
   // Nodes need to be only generated once so that their comments don't end up in
   // the handled comments collection and the second time they won't be generated out.
@@ -1036,7 +1038,7 @@ pub(super) fn gen_jsx_children<'a>(opts: GenJsxChildrenOptions<'a>, context: &mu
         .into_rc_path()
       })
     })
-    .collect::<Vec<_>>();
+    .collect_in::<BumpVec<_>>(arena.bump());
   let parent_start_ln = opts.parent_start_ln;
   let parent_end_ln = opts.parent_end_ln;
 
@@ -1086,10 +1088,10 @@ pub(super) fn gen_jsx_children<'a>(opts: GenJsxChildrenOptions<'a>, context: &mu
   /// JSX children includes JSXText whitespace nodes that overly complicates things.
   /// This function will filter out those nodes along with filtering out any jsx space expression
   /// nodes that may not appear in the final output.
-  fn get_filtered_jsx_children<'a>(real_children: Vec<Node<'a>>, context: &mut Context<'a>) -> Vec<Node<'a>> {
+  fn get_filtered_jsx_children<'a>(real_children: BumpVec<'a, Node<'a>>, context: &mut Context<'a>) -> BumpVec<'a, Node<'a>> {
     let real_children_len = real_children.len();
-    let mut children: Vec<Node<'a>> = Vec::with_capacity(real_children_len);
-    let mut current_jsx_space_exprs = Vec::new();
+    let mut children = BumpVec::with_capacity_in(real_children_len, context.arena.bump());
+    let mut current_jsx_space_exprs = BumpVec::new_in(context.arena.bump());
     let mut found_non_space_child = false; // include space expressions at the start
 
     for child in real_children.into_iter() {
@@ -1113,7 +1115,7 @@ pub(super) fn gen_jsx_children<'a>(opts: GenJsxChildrenOptions<'a>, context: &mu
   }
 
   fn gen_for_new_lines<'a>(
-    children: Vec<(Node<'a>, Option<PrintItemPath<'a>>)>,
+    children: BumpVec<'a, (Node<'a>, Option<PrintItemPath<'a>>)>,
     edge_spaces: JsxEdgeSpaces,
     inner_range: SourceRange,
     context: &mut Context<'a>,
@@ -1136,7 +1138,10 @@ pub(super) fn gen_jsx_children<'a>(opts: GenJsxChildrenOptions<'a>, context: &mu
     inner_items.extend(gen_members(
       GenMembersOptions {
         inner_range,
-        items: children.into_iter().map(|(a, b)| (a, Some(b.into_print_items(context.arena)))).collect(),
+        items: children
+          .into_iter()
+          .map(|(a, b)| (a, Some(b.into_print_items(context.arena))))
+          .collect_in(context.arena.bump()),
         should_use_space: Some(Box::new(|previous, next, context| has_jsx_space_between(previous, next, context.program))),
         should_use_new_line: Some(Box::new(|previous, next, context| {
           if has_jsx_space_between(previous, next, context.program) {
@@ -1187,7 +1192,11 @@ pub(super) fn gen_jsx_children<'a>(opts: GenJsxChildrenOptions<'a>, context: &mu
     items
   }
 
-  fn gen_for_single_line<'a>(children: Vec<(Node<'a>, Option<PrintItemPath<'a>>)>, edge_spaces: JsxEdgeSpaces, context: &mut Context<'a>) -> PrintItems<'a> {
+  fn gen_for_single_line<'a>(
+    children: BumpVec<'a, (Node<'a>, Option<PrintItemPath<'a>>)>,
+    edge_spaces: JsxEdgeSpaces,
+    context: &mut Context<'a>,
+  ) -> PrintItems<'a> {
     let mut items = PrintItems::new(context.arena);
     // the possible newlines are outside the edge spaces so that going multi-line
     // happens at the edges, which then uses jsx space expressions for the spaces
@@ -1222,15 +1231,7 @@ pub(super) fn gen_jsx_children<'a>(opts: GenJsxChildrenOptions<'a>, context: &mu
   /// If the node has a "JSX space expression" between or text that's only spaces between.
   fn has_jsx_space_between<'a>(previous_node: Node<'a>, next_node: Node<'a>, program: ProgramInfo<'a>) -> bool {
     fn has_jsx_space_expr_between<'a>(previous_node: Node<'a>, next_node: Node<'a>, program: ProgramInfo<'a>) -> bool {
-      let nodes_between = node_helpers::get_siblings_between(previous_node, next_node, program);
-
-      for node_between in nodes_between {
-        if node_helpers::has_jsx_space_expr_text(node_between, program) {
-          return true;
-        }
-      }
-
-      false
+      node_helpers::get_siblings_between(previous_node, next_node, program).any(|node_between| node_helpers::has_jsx_space_expr_text(node_between, program))
     }
 
     node_helpers::nodes_have_only_spaces_between(previous_node, next_node, program) || has_jsx_space_expr_between(previous_node, next_node, program)
@@ -1584,13 +1585,13 @@ pub(super) fn gen_assignment_like_with_token<'a>(
 
 pub(super) struct GenBlockOptions<'a> {
   pub(super) range: Option<SourceRange>,
-  pub(super) children: Vec<Node<'a>>,
+  pub(super) children: BumpVec<'a, Node<'a>>,
   pub(super) block_padding: BlockPadding,
   pub(super) keep_blank_lines_before_close_token_comments: bool,
 }
 
 pub(super) fn gen_block<'a>(
-  gen_inner: impl FnOnce(Vec<Node<'a>>, &mut Context<'a>) -> PrintItems<'a>,
+  gen_inner: impl FnOnce(BumpVec<'a, Node<'a>>, &mut Context<'a>) -> PrintItems<'a>,
   opts: GenBlockOptions<'a>,
   context: &mut Context<'a>,
 ) -> PrintItems<'a> {
