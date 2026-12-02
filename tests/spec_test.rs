@@ -19,6 +19,7 @@ fn get_lost_tokens(file_name: &Path, text: &str, formatted_text: &str) -> Vec<St
       path: file_name,
       extension: None,
       text: text.into(),
+      allocator_pool: None,
     });
     match source {
       Ok(source) => source.with_program(token_counts::count),
@@ -141,6 +142,7 @@ fn main() {
       let global_config = global_config.clone();
       // reuse the memory between formats like the Wasm plugin does
       let arena_pool = ArenaPool::new();
+      let allocator_pool = parsing::AllocatorPool::new();
       Arc::new(move |file_name, file_text, range, spec_config| {
         let mut spec_config = spec_config.clone();
         // the expected text of these specs is the error
@@ -158,6 +160,7 @@ fn main() {
           config: &config_result.config,
           external_formatter: Some(&external_formatter),
           arena_pool: Some(&arena_pool),
+          allocator_pool: Some(&allocator_pool),
         };
         let result = match range {
           Some(range) => format_text_range(options, range),

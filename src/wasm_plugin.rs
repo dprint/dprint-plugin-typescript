@@ -21,8 +21,14 @@ use super::configuration::get_config_key_renames;
 use super::configuration::get_config_value_renames;
 use super::configuration::resolve_config;
 use super::embedded_file::EmbeddedFile;
+use super::parsing::AllocatorPool;
 
-struct TypeScriptPluginHandler;
+#[derive(Default)]
+struct TypeScriptPluginHandler {
+  /// The pool to parse the files with, which reuses the memory of their ASTs between
+  /// formats like the arena pool from dprint-core does for the print items.
+  allocator_pool: AllocatorPool,
+}
 
 impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
   fn resolve_config(&mut self, config: ConfigKeyMap, global_config: &GlobalConfiguration) -> PluginResolveConfigurationResult<Configuration> {
@@ -116,6 +122,7 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
       config: request.config,
       external_formatter: Some(&external_formatter),
       arena_pool: Some(request.arena_pool),
+      allocator_pool: Some(&self.allocator_pool),
     };
     let result = match request.range {
       Some(range) => super::format_text_range(options, range),
@@ -159,4 +166,4 @@ fn format_embedded_with_host(
   Ok(file.into_template_text(&formatted, config))
 }
 
-generate_plugin_code!(TypeScriptPluginHandler, TypeScriptPluginHandler);
+generate_plugin_code!(TypeScriptPluginHandler, TypeScriptPluginHandler::default());

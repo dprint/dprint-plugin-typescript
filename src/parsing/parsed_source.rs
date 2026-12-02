@@ -5,6 +5,7 @@ use oxc_ast::ast::Program;
 use oxc_parser::Token;
 use oxc_span::SourceType;
 
+use super::AllocatorPool;
 use super::ParseDiagnostic;
 use crate::ast::SourceTextInfo;
 
@@ -21,6 +22,17 @@ pub struct ParsedSource {
 pub(super) struct ParsedSourceOwner {
   pub allocator: Allocator,
   pub text: Arc<str>,
+  /// The pool the allocator is returned to when the source is dropped.
+  pub allocator_pool: Option<AllocatorPool>,
+}
+
+impl Drop for ParsedSourceOwner {
+  fn drop(&mut self) {
+    // the program that borrows the allocator is dropped before its owner
+    if let Some(allocator_pool) = self.allocator_pool.take() {
+      allocator_pool.give_back(std::mem::take(&mut self.allocator));
+    }
+  }
 }
 
 pub(super) struct ParsedProgram<'a> {

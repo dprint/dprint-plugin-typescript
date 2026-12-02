@@ -66,6 +66,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     config,
     external_formatter,
     arena_pool,
+    allocator_pool,
   } = options;
   if file_text_has_ignore_comment(&text, &config.ignore_file_comment_text) {
     return Ok(None);
@@ -89,6 +90,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
       config,
       external_formatter,
       arena_pool,
+      allocator_pool,
     });
   }
 
@@ -96,6 +98,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     path,
     extension,
     text: body.clone(),
+    allocator_pool,
   })?;
   // the program info is only built once for the configuration, levels, and formatting the whole file
   let (config, original) = with_program_info(&parsed_source, |program| -> Result<(Cow<Configuration>, OriginalFormat)> {
@@ -128,6 +131,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     path,
     extension,
     text: formatted.as_str().into(),
+    allocator_pool,
   }) else {
     return Ok(Some(formatted));
   };
@@ -145,6 +149,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
       config,
       external_formatter,
       arena_pool,
+      allocator_pool,
     })
   };
   match find_replacement(&body, &formatted, &levels, formatted_placements, config.indent_width as usize, format_file) {
@@ -1105,6 +1110,7 @@ mod tests {
         config,
         external_formatter,
         arena_pool: None,
+        allocator_pool: None,
       },
       range,
     )

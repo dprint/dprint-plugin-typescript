@@ -13,6 +13,7 @@ use crate::ast::ProgramInfo;
 use super::configuration::Configuration;
 pub use super::generation::ExternalFormatter;
 use super::generation::generate;
+use super::parsing::AllocatorPool;
 use super::parsing::ParseOptions;
 use super::parsing::ParsedSource;
 use super::parsing::parse_program;
@@ -30,6 +31,9 @@ pub struct FormatTextOptions<'a> {
   /// The pool to create the arena for formatting from, which reuses its memory
   /// between formats. When `None`, the memory is freed once the file is formatted.
   pub arena_pool: Option<&'a ArenaPool>,
+  /// The pool to take the allocator the file is parsed into from, which reuses its
+  /// memory between formats. When `None`, the memory is freed once the file is formatted.
+  pub allocator_pool: Option<&'a AllocatorPool>,
 }
 
 /// Formats a file.
@@ -62,6 +66,7 @@ pub struct FormatTextOptions<'a> {
 ///         config: &config,
 ///         external_formatter: None,
 ///         arena_pool: None,
+///         allocator_pool: None,
 ///     });
 ///     // save result here...
 /// }
@@ -74,6 +79,7 @@ pub fn format_text(options: FormatTextOptions) -> Result<Option<String>> {
     config,
     external_formatter,
     arena_pool,
+    allocator_pool,
   } = options;
   if super::utils::file_text_has_ignore_comment(&file_text, &config.ignore_file_comment_text) {
     Ok(None)
@@ -85,6 +91,7 @@ pub fn format_text(options: FormatTextOptions) -> Result<Option<String>> {
       path: file_path,
       extension: file_extension,
       text: file_text,
+      allocator_pool,
     })?;
     let arena = create_arena(arena_pool);
     let formatted = parsed_source.with_program(|program, tokens| inner_format_program(&arena, program, tokens, config, external_formatter))?;
@@ -178,6 +185,7 @@ pub fn trace_file(file_path: &Path, file_text: &str, config: &Configuration) -> 
     path: file_path,
     extension: None,
     text: file_text.into(),
+    allocator_pool: None,
   })
   .unwrap();
   let arena = Arena::new();
@@ -246,6 +254,7 @@ mod test {
         config: &config,
         external_formatter: None,
         arena_pool: None,
+        allocator_pool: None,
       })
       .unwrap()
       .unwrap();
@@ -268,6 +277,7 @@ mod test {
         Err("Syntax error from external formatter".into())
       }),
       arena_pool: None,
+      allocator_pool: None,
     });
     assert!(result.is_err());
     assert_eq!(
@@ -286,6 +296,7 @@ mod test {
       config: &config,
       external_formatter: Some(&|_lang, _text, _config| Err("Syntax error from external formatter".into())),
       arena_pool: None,
+      allocator_pool: None,
     });
     // the template is left as is, so the file text doesn't change
     assert_eq!(result.unwrap(), None);
@@ -319,6 +330,7 @@ mod test {
       path: &std::path::PathBuf::from("test.ts"),
       extension: None,
       text: "const  t  =  5 ;".into(),
+      allocator_pool: None,
     })
     .unwrap();
     let arena = Arena::new();
