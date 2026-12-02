@@ -30,4 +30,4 @@ For example, with deno checked out at the commit in `tests/corpus_baselines/deno
 DPRINT_TS_CORPUS=../deno cargo test --release --test corpus -- --baseline tests/corpus_baselines/deno.txt
 ```
 
-It only fails for files that aren't in the baseline, and lists the files in the baseline that no longer have problems so they can be removed. Pass `--check-tokens` to also check that formatting doesn't lose any tokens or comments. Pass `--reduce <dir>` to reduce the files that keep changing to small snippets that still do. See `tests/corpus_test.rs` for the other options.
+It only fails for files that aren't in the baseline, and lists the files in the baseline that no longer have problems so they can be removed. Pass `--check-tokens` to also check that formatting doesn't lose any tokens or comments. Pass `--reduce <dir>` to reduce the files that keep changing to small snippets that still do. See `tests/corpus_test.rs` for the other options. It uses a thread per core unless the `DPRINT_TS_CORPUS_THREADS` environment variable is set to the number of threads to use.
