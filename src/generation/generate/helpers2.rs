@@ -124,16 +124,11 @@ pub(super) fn gen_for_flattened_member_like_expr<'a>(node: FlattenedMemberLikeEx
       if force_use_new_line {
         items.push_signal(Signal::NewLine);
       } else if !context.config.member_expression_line_per_expression {
-        items.push_condition(conditions::if_above_width(
-          context.config.indent_width,
-          Signal::PossibleNewLine.into_print_items(context.arena),
-        ));
+        items.push_signal(Signal::PossibleNewLineIfAboveWidth(context.config.indent_width));
       } else {
         let mut condition = if_true_or(
           "isMultipleLines",
-          context
-            .arena
-            .alloc_resolver(move |context| condition_helpers::is_multiple_lines(context, member_expr_start_ln, member_expr_last_item_start_ln)),
+          condition_resolvers::is_multiple_lines(member_expr_start_ln, member_expr_last_item_start_ln),
           Signal::NewLine.into_print_items(context.arena),
           Signal::PossibleNewLine.into_print_items(context.arena),
         );
@@ -176,9 +171,9 @@ pub(super) fn gen_for_flattened_member_like_expr<'a>(node: FlattenedMemberLikeEx
 
     let generated_item = gen_for_member_like_expr_item(item, context, i, total_items_len);
     if item.is_computed() {
-      items.push_condition(indent_if_start_of_line_or_start_of_line_indented(generated_item));
+      items.extend(indented_if_start_of_line_or_start_of_line_indented(generated_item));
     } else {
-      items.push_condition(conditions::indent_if_start_of_line(generated_item));
+      items.extend(indented_if_start_of_line(generated_item));
     }
   }
 
@@ -1436,45 +1431,51 @@ pub(super) fn gen_assignment_like_with_token<'a>(
         context.assignment_curried_arrow_end_ln = Some((arrow_start, end_ln));
         end_ln
       });
-      let indent_width = context.config.indent_width as u32;
-      let mut condition = if_true_or(
-        "possibleNewLineIfAboveWidth",
-        context.arena.alloc_resolver(move |condition_context| {
-          let writer_info = &condition_context.writer_info;
-          if writer_info.column_number <= writer_info.line_start_column_number() + indent_width {
-            return Some(false);
-          }
-          // The line breaks in the parenthesized expression are kept when formatting again, so
-          // don't move it to the next line when it doesn't fit on one line there anyway.
-          if let Some(paren_end_ln) = paren_end_ln {
-            let start_line = condition_context.resolved_line_number(start_ln);
-            let paren_end_line = condition_context.resolved_line_number(paren_end_ln);
-            if let (Some(start_line), Some(paren_end_line)) = (start_line, paren_end_line)
-              && paren_end_line > start_line
-            {
-              return Some(false);
-            }
-          }
-          Some(true)
-        }),
-        {
-          let mut items = PrintItems::new(context.arena);
-          items.push_signal(Signal::SpaceIfNotTrailing);
-          items.push_signal(Signal::PossibleNewLine);
-          items
-        },
-        Signal::SpaceIfNotTrailing.into_print_items(context.arena),
-      );
+      let possible_new_line_items = {
+        let mut items = PrintItems::new(context.arena);
+        items.push_signal(Signal::SpaceIfNotTrailing);
+        items.push_signal(Signal::PossibleNewLine);
+        items
+      };
+      let space_items = Signal::SpaceIfNotTrailing.into_print_items(context.arena);
+      let mut condition = match paren_end_ln {
+        Some(paren_end_ln) => {
+          let indent_width = context.config.indent_width as u32;
+          if_true_or(
+            "possibleNewLineIfAboveWidth",
+            context.arena.alloc_resolver(move |condition_context| {
+              let writer_info = &condition_context.writer_info;
+              if writer_info.column_number <= writer_info.line_start_column_number() + indent_width {
+                return Some(false);
+              }
+              // The line breaks in the parenthesized expression are kept when formatting again, so
+              // don't move it to the next line when it doesn't fit on one line there anyway.
+              let start_line = condition_context.resolved_line_number(start_ln);
+              let paren_end_line = condition_context.resolved_line_number(paren_end_ln);
+              if let (Some(start_line), Some(paren_end_line)) = (start_line, paren_end_line)
+                && paren_end_line > start_line
+              {
+                return Some(false);
+              }
+              Some(true)
+            }),
+            possible_new_line_items,
+            space_items,
+          )
+        }
+        // the width is checked before the space, so this isn't the same as a space followed by `Signal::PossibleNewLineIfAboveWidth`
+        None => conditions::if_above_width_or(context.config.indent_width, possible_new_line_items, space_items),
+      };
       if paren_end_ln.is_some() {
         reevaluation = Some(condition.create_reevaluation());
       }
+      // only the conditions for the parenthesized expression and the curried arrow function read the start line
+      let has_start_ln_reader = paren_end_ln.is_some() || curried_arrow_end_ln.is_some();
       if let Some(curried_arrow_end_ln) = curried_arrow_end_ln {
         // keep the arrows of a multi-line curried arrow function indented on the lines after the operator
         items.push_condition(if_true_or(
           "newLineIfMultiLineCurriedArrow",
-          context
-            .arena
-            .alloc_resolver(move |condition_context| condition_helpers::is_multiple_lines(condition_context, start_ln, curried_arrow_end_ln)),
+          condition_resolvers::is_multiple_lines(start_ln, curried_arrow_end_ln),
           Signal::NewLine.into_print_items(context.arena),
           {
             let mut items = PrintItems::new(context.arena);
@@ -1485,7 +1486,9 @@ pub(super) fn gen_assignment_like_with_token<'a>(
       } else {
         items.push_condition(condition);
       }
-      items.push_info(start_ln);
+      if has_start_ln_reader {
+        items.push_info(start_ln);
+      }
     }
     // set back after because an assignment can be within the header of an assigned arrow function (ex. `(a = b) => [c]`)
     let arrow_array_body_start = get_arrow_array_body_with_kept_line_breaks(expr, context.config);
@@ -1495,7 +1498,7 @@ pub(super) fn gen_assignment_like_with_token<'a>(
     let assignment = if had_op_trailing_comments {
       assignment
     } else {
-      conditions::indent_if_start_of_line(assignment).into_print_items(context.arena)
+      indented_if_start_of_line(assignment)
     };
     let assignment = if use_new_line_group { new_line_group(assignment) } else { assignment };
     items.extend(assignment);
@@ -1503,19 +1506,13 @@ pub(super) fn gen_assignment_like_with_token<'a>(
       items.push_reevaluation(reevaluation);
     }
     items
-  }
-  .into_rc_path();
+  };
 
-  items.push_condition(if_true_or(
-    "indentIfStartOfLineIndentedOrTokenHadTrailingLineComment",
-    if had_op_trailing_comments {
-      condition_resolvers::true_resolver()
-    } else {
-      condition_resolvers::is_start_of_line_indented()
-    },
-    with_indent(generated_assignment.into_print_items(context.arena)),
-    generated_assignment.into_print_items(context.arena),
-  ));
+  if had_op_trailing_comments {
+    items.extend(with_indent(generated_assignment));
+  } else {
+    items.extend(indented_if_start_of_line_indented(generated_assignment));
+  }
 
   return items;
 
@@ -1641,9 +1638,7 @@ pub(super) fn gen_block<'a>(
       if is_tokens_same_line_and_empty {
         items.push_condition(if_true(
           "newLineIfDifferentLine",
-          context
-            .arena
-            .alloc_resolver(move |context| condition_helpers::is_on_different_line(context, before_open_token_ln)),
+          condition_resolvers::is_on_different_line(before_open_token_ln),
           Signal::NewLine.into_print_items(context.arena),
         ));
       } else {
@@ -1732,25 +1727,29 @@ pub(super) fn gen_surrounded_by_tokens<'a>(
       }
       items.extend(gen_inner(context));
 
-      let before_trailing_comments_lc = LineAndColumn::new("beforeTrailingComments");
-      items.push_line_and_column(before_trailing_comments_lc);
-      items.extend(with_indent(gen_trailing_comments_as_statements(&open_token_end.range(), context)));
+      let mut comment_items = with_indent(gen_trailing_comments_as_statements(&open_token_end.range(), context));
       if opts.keep_blank_lines_before_close_token_comments {
-        items.extend(gen_blank_lines_before_close_token_comments(close_token_start, context));
+        comment_items.extend(gen_blank_lines_before_close_token_comments(close_token_start, context));
       }
-      items.extend(with_indent(gen_comments_as_statements(
+      comment_items.extend(with_indent(gen_comments_as_statements(
         close_token_start.leading_comments_fast(context.program),
         None,
         context,
       )));
-      items.push_condition(if_true(
-        "newLineIfHasCommentsAndNotStartOfNewLine",
-        context.arena.alloc_resolver(move |context| {
-          let had_comments = !condition_helpers::is_at_same_position(context, before_trailing_comments_lc)?;
-          Some(had_comments && !context.writer_info.is_start_of_line())
-        }),
-        Signal::NewLine.into_print_items(context.arena),
-      ));
+      // without any items, the position after them is the same and so the condition would be false
+      if !comment_items.is_empty() {
+        let before_trailing_comments_lc = LineAndColumn::new("beforeTrailingComments");
+        items.push_line_and_column(before_trailing_comments_lc);
+        items.extend(comment_items);
+        items.push_condition(if_true(
+          "newLineIfHasCommentsAndNotStartOfNewLine",
+          context.arena.alloc_resolver(move |context| {
+            let had_comments = !condition_helpers::is_at_same_position(context, before_trailing_comments_lc)?;
+            Some(had_comments && !context.writer_info.is_start_of_line())
+          }),
+          Signal::NewLine.into_print_items(context.arena),
+        ));
+      }
     } else {
       let comments = open_token_end.trailing_comments_fast(context.program);
       // the padding goes on its own lines, so a block with only comments is multi-line when padded
@@ -1960,20 +1959,27 @@ pub(super) fn gen_line_numbers_region_start<'a>(arena: &'a Arena, line_numbers: 
 #[derive(Clone, Copy)]
 pub(super) struct LastItemLine<'a> {
   pub(super) line_number: LineNumber,
-  pub(super) start: &'a Cell<Option<(u32, u32)>>,
+  state: &'a LastItemLineState<'a>,
+}
+
+/// The state of a `LastItemLine` that changes while printing, which is in one allocation.
+struct LastItemLineState<'a> {
+  start: Cell<Option<(u32, u32)>>,
   /// The column numbers where it started on the same line as its last item.
-  pub(super) single_line_columns: &'a RefCell<BumpVec<'a, u32>>,
+  single_line_columns: RefCell<BumpVec<'a, u32>>,
   /// The resolved line number, without looking ahead to it.
-  pub(super) resolved: &'a Cell<Option<u32>>,
+  resolved: Cell<Option<u32>>,
 }
 
 impl<'a> LastItemLine<'a> {
   fn new(line_number: LineNumber, arena: &'a Arena) -> Self {
     Self {
       line_number,
-      start: arena.bump().alloc(Cell::new(None)),
-      single_line_columns: arena.bump().alloc(RefCell::new(BumpVec::new_in(arena.bump()))),
-      resolved: arena.bump().alloc(Cell::new(None)),
+      state: arena.bump().alloc(LastItemLineState {
+        start: Cell::new(None),
+        single_line_columns: RefCell::new(BumpVec::new_in(arena.bump())),
+        resolved: Cell::new(None),
+      }),
     }
   }
 
@@ -1981,19 +1987,19 @@ impl<'a> LastItemLine<'a> {
   fn gen_start(self, arena: &'a Arena) -> PrintItems<'a> {
     actions::action(arena, "memberExprLastItemLineStart", move |context| {
       let start = (context.writer_info.line_number, context.writer_info.column_number);
-      let last_start = self.start.replace(Some(start));
+      let last_start = self.state.start.replace(Some(start));
       if last_start.is_none() || last_start == Some(start) {
         return;
       }
-      let Some(resolved) = self.resolved.get() else {
+      let Some(resolved) = self.state.resolved.get() else {
         return;
       };
-      if self.single_line_columns.borrow().contains(&start.1) {
+      if self.state.single_line_columns.borrow().contains(&start.1) {
         context.shift_line_number(self.line_number, start.0 as isize - resolved as isize);
-        self.resolved.set(Some(start.0));
+        self.state.resolved.set(Some(start.0));
       } else {
         context.clear_info(self.line_number);
-        self.resolved.set(None);
+        self.state.resolved.set(None);
       }
     })
   }
@@ -2001,12 +2007,12 @@ impl<'a> LastItemLine<'a> {
   /// Generates the items for right after the line number is resolved.
   fn gen_resolved(self, arena: &'a Arena) -> PrintItems<'a> {
     actions::action(arena, "memberExprLastItemLineResolved", move |context| {
-      let Some((start_line, start_column)) = self.start.get() else {
+      let Some((start_line, start_column)) = self.state.start.get() else {
         return;
       };
       let line_number = context.writer_info.line_number;
-      self.resolved.set(Some(line_number));
-      let mut single_line_columns = self.single_line_columns.borrow_mut();
+      self.state.resolved.set(Some(line_number));
+      let mut single_line_columns = self.state.single_line_columns.borrow_mut();
       let index = single_line_columns.iter().position(|column| *column == start_column);
       match (line_number == start_line, index) {
         (true, None) => single_line_columns.push(start_column),

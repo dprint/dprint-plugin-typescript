@@ -515,9 +515,7 @@ pub(super) fn handle_jsx_surrounding_parens<'a>(inner_items: PrintItems<'a>, con
   items.extend(gen_line_numbers_region_start(context.arena, &[end_ln]));
   let mut condition = if_true_or(
     "parensOrNewlinesIfMultipleLines",
-    context
-      .arena
-      .alloc_resolver(move |context| condition_helpers::is_multiple_lines(context, start_ln, end_ln)),
+    condition_resolvers::is_multiple_lines(start_ln, end_ln),
     surround_with_parens(surround_with_new_lines(with_indent(inner_items_rc.into_print_items(context.arena)))),
     if are_parens_required {
       let items = inner_items_rc.into_print_items(context.arena);

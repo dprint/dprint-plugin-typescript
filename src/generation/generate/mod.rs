@@ -254,9 +254,9 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       Node::ParenthesizedExpression(node) => gen_paren_expr(node, context),
       Node::SequenceExpression(node) => gen_sequence_expr(node, context),
       Node::SpreadElement(node) => gen_spread_element(node, context),
-      Node::Super(_) => "super".into_print_items(context.arena),
+      Node::Super(_) => sc!("super").into_print_items(context.arena),
       Node::TaggedTemplateExpression(node) => gen_tagged_tpl(node, context),
-      Node::ThisExpression(_) => "this".into_print_items(context.arena),
+      Node::ThisExpression(_) => sc!("this").into_print_items(context.arena),
       Node::TemplateLiteral(node) => gen_tpl(node, context),
       Node::TemplateElement(node) => gen_tpl_element(node, context),
       Node::TSAsExpression(node) => gen_as_expr(node, context),
@@ -314,7 +314,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       /* literals */
       Node::BigIntLiteral(node) => gen_big_int_literal(node, context),
       Node::BooleanLiteral(node) => gen_bool_literal(context.arena, node),
-      Node::NullLiteral(_) => "null".into_print_items(context.arena),
+      Node::NullLiteral(_) => sc!("null").into_print_items(context.arena),
       Node::NumericLiteral(node) => gen_num_literal(node, context),
       Node::RegExpLiteral(node) => gen_reg_exp_literal(node, context),
       Node::StringLiteral(node) => gen_string_literal(node, context),
@@ -382,7 +382,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       Node::TSQualifiedName(node) => gen_qualified_name(node, context),
       Node::TSParenthesizedType(node) => gen_parenthesized_type(node, context),
       Node::TSRestType(node) => gen_rest_type(node, context),
-      Node::TSThisType(_) => "this".into_print_items(context.arena),
+      Node::TSThisType(_) => sc!("this").into_print_items(context.arena),
       Node::TSThisParameter(node) => gen_ts_this_param(node, context),
       Node::TSTemplateLiteralType(node) => gen_tpl_lit_type(node, context),
       Node::TSTupleType(node) => gen_tuple_type(node, context),
@@ -398,7 +398,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       Node::TSUnionType(node) => gen_union_type(node, context),
       Node::JSDocNullableType(node) => gen_jsdoc_nullable_type(node, context),
       Node::JSDocNonNullableType(node) => gen_jsdoc_non_nullable_type(node, context),
-      Node::JSDocUnknownType(_) => "?".into_print_items(context.arena),
+      Node::JSDocUnknownType(_) => sc!("?").into_print_items(context.arena),
       /* These should never be matched. Return its text if so */
       _ => {
         if cfg!(debug_assertions) {
@@ -661,7 +661,7 @@ pub(super) fn gen_assignment_target<'a>(target: Node<'a>, context: &mut Context<
 
 /// Generates an assignment target surrounded in parens.
 pub(super) fn gen_assignment_target_in_parens<'a>(target: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let generated_items = conditions::with_indent_if_start_of_line_indented(gen_node_in_parens(
+  let generated_items = indented_if_start_of_line_indented(gen_node_in_parens(
     |context| gen_node(target, context),
     GenNodeInParensOptions {
       inner_range: target.range(),
@@ -671,8 +671,7 @@ pub(super) fn gen_assignment_target_in_parens<'a>(target: Node<'a>, context: &mu
       inline_multi_line_last_value_start_ln: None,
     },
     context,
-  ))
-  .into_print_items(context.arena);
+  ));
   new_line_group(generated_items)
 }
 

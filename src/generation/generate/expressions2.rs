@@ -130,7 +130,7 @@ pub(super) fn gen_conditional_expr<'a>(node: &'a ConditionalExpression<'a>, cont
   };
 
   if top_most_data.is_top_most || use_new_lines_for_nested_conditional {
-    items.push_condition(conditions::indent_if_start_of_line(cons_and_alt_items));
+    items.extend(indented_if_start_of_line(cons_and_alt_items));
   } else {
     items.push_condition(indent_if_sol_and_same_indent_as_top_most(cons_and_alt_items, top_most_data.il));
   }
@@ -626,7 +626,7 @@ pub(super) fn gen_paren_expr_inner<'a>(node: &'a ParenthesizedExpression<'a>, co
     return gen_node((&node.expression).into_node(), context);
   }
 
-  let generated_items = conditions::with_indent_if_start_of_line_indented(gen_node_in_parens(
+  let generated_items = indented_if_start_of_line_indented(gen_node_in_parens(
     |context| gen_node((&node.expression).into_node(), context),
     GenNodeInParensOptions {
       inner_range: node.expression.range(),
@@ -636,8 +636,7 @@ pub(super) fn gen_paren_expr_inner<'a>(node: &'a ParenthesizedExpression<'a>, co
       inline_multi_line_last_value_start_ln: None,
     },
     context,
-  ))
-  .into_print_items(context.arena);
+  ));
 
   return if get_use_new_line_group(node, context) {
     new_line_group(generated_items)
@@ -1168,11 +1167,11 @@ pub(super) fn gen_tagged_tpl<'a>(node: &'a TaggedTemplateExpression<'a>, context
   }
 
   if let Some(formatted_tpl) = maybe_gen_tagged_tpl_with_external_formatter(node, context) {
-    items.push_condition(conditions::indent_if_start_of_line(formatted_tpl));
+    items.extend(indented_if_start_of_line(formatted_tpl));
     return items;
   }
 
-  items.push_condition(conditions::indent_if_start_of_line(gen_node((&node.quasi).into_node(), context)));
+  items.extend(indented_if_start_of_line(gen_node((&node.quasi).into_node(), context)));
   items
 }
 
@@ -1531,7 +1530,7 @@ pub(super) fn gen_import_named_specifier<'a>(node: &'a ImportSpecifier<'a>, cont
   if node.imported.range() != node.local.range() {
     items.extend(gen_node((&node.imported).into_node(), context));
     items.push_signal(Signal::SpaceOrNewLine);
-    items.push_condition(conditions::indent_if_start_of_line({
+    items.extend(indented_if_start_of_line({
       let mut items = PrintItems::new(context.arena);
       items.push_sc(sc!("as "));
       items.extend(gen_node((&node.local).into_node(), context));

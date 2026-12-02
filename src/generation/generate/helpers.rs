@@ -1111,7 +1111,7 @@ where
         if space_around {
           items.push_signal(Signal::SpaceIfNotTrailing);
         }
-        items.push_condition(conditions::indent_if_start_of_line(generated_node));
+        items.extend(indented_if_start_of_line(generated_node));
         // the comma may disappear, so generate any trailing comments on the same line
         if let Some(comma_token) = comma_token {
           items.extend(gen_trailing_comments_same_line(&comma_token.range(), context));
@@ -2138,7 +2138,7 @@ pub(super) fn surround_with_newlines_indented_if_multi_line_before_last_value<'a
       true_path: Some(surround_with_new_lines(with_indent(inner_items.into_print_items(arena)))),
       false_path: Some({
         let mut items = PrintItems::new(arena);
-        items.push_condition(conditions::if_above_width(indent_width, Signal::PossibleNewLine.into_print_items(arena)));
+        items.push_signal(Signal::PossibleNewLineIfAboveWidth(indent_width));
         items.extend(inner_items.into_print_items(arena));
         items
       }),
@@ -2246,7 +2246,7 @@ pub(super) fn gen_extends_or_implements<'a>(opts: GenExtendsOrImplementsOptions<
     },
   ));
   // the newline group will force it to put the extends or implements on a new line
-  items.push_condition(conditions::indent_if_start_of_line(ir_helpers::new_line_group({
+  items.extend(indented_if_start_of_line(ir_helpers::new_line_group({
     let mut items = PrintItems::new(context.arena);
     items.push_sc(opts.text);
     items.extend(gen_separated_values(

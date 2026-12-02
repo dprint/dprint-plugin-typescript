@@ -3,13 +3,13 @@ use super::*;
 /* literals */
 
 pub(super) fn gen_big_int_literal<'a>(node: &'a BigIntLiteral<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  node.text_fast(context.program).to_string().into_print_items(context.arena)
+  node.text_fast(context.program).into_print_items(context.arena)
 }
 
 pub(super) fn gen_bool_literal<'a>(arena: &'a Arena, node: &BooleanLiteral) -> PrintItems<'a> {
   match node.value {
-    true => "true",
-    false => "false",
+    true => sc!("true"),
+    false => sc!("false"),
   }
   .into_print_items(arena)
 }
@@ -1383,7 +1383,7 @@ pub(super) fn gen_for_in_stmt<'a>(node: &'a ForInStatement<'a>, context: &mut Co
       let mut items = PrintItems::new(context.arena);
       items.extend(gen_assignment_target((&node.left).into_node(), context));
       items.push_signal(Signal::SpaceOrNewLine);
-      items.push_condition(conditions::indent_if_start_of_line({
+      items.extend(indented_if_start_of_line({
         let mut items = PrintItems::new(context.arena);
         items.push_sc(sc!("in "));
         if let Some(right_start_ln) = right_start_ln {
@@ -1465,7 +1465,7 @@ pub(super) fn gen_for_of_stmt<'a>(node: &'a ForOfStatement<'a>, context: &mut Co
       let mut items = PrintItems::new(context.arena);
       items.extend(gen_assignment_target((&node.left).into_node(), context));
       items.push_signal(Signal::SpaceOrNewLine);
-      items.push_condition(conditions::indent_if_start_of_line({
+      items.extend(indented_if_start_of_line({
         let mut items = PrintItems::new(context.arena);
         items.push_sc(sc!("of "));
         if let Some(right_start_ln) = right_start_ln {

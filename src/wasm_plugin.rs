@@ -87,6 +87,7 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
       config_schema_url: format!("https://plugins.dprint.dev/dprint/dprint-plugin-typescript/{}/schema.json", version),
       update_url: Some("https://plugins.dprint.dev/dprint/dprint-plugin-typescript/latest.json".to_string()),
       supports_range_formatting: true,
+      skip_stable_format: false,
     }
   }
 

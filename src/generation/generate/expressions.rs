@@ -92,9 +92,7 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
       let lines = lines.into_iter().map(|l| l.into_rc_path()).collect_in::<BumpVec<_>>(context.arena.bump());
       items.push_condition(if_true_or(
         "multipleLinesCurrying",
-        context
-          .arena
-          .alloc_resolver(move |context| condition_helpers::is_multiple_lines(context, start_ln, end_ln)),
+        condition_resolvers::is_multiple_lines(start_ln, end_ln),
         {
           let mut items = PrintItems::new(context.arena);
           for (i, line) in lines.clone().into_iter().enumerate() {
@@ -198,9 +196,7 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
           context.config.indent_width,
           if_true_or(
             "newlineOrSpace",
-            context
-              .arena
-              .alloc_resolver(move |context| condition_helpers::is_multiple_lines(context, start_body_ln, end_body_ln)),
+            condition_resolvers::is_multiple_lines(start_body_ln, end_body_ln),
             Signal::NewLine.into_print_items(context.arena),
             Signal::SpaceOrNewLine.into_print_items(context.arena),
           )
@@ -209,7 +205,7 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
         ));
       }
 
-      items.push_condition(conditions::indent_if_start_of_line(generated_body.into_print_items(context.arena)));
+      items.extend(indented_if_start_of_line(generated_body.into_print_items(context.arena)));
       items.push_info(end_body_ln);
     }
     items
@@ -408,10 +404,7 @@ pub(super) fn gen_as_expr<'a>(node: &'a TSAsExpression<'a>, context: &mut Contex
   let mut items = gen_node((&node.expression).into_node(), context);
   items.push_sc(sc!(" as"));
   items.push_signal(Signal::SpaceIfNotTrailing);
-  items.push_condition(conditions::with_indent_if_start_of_line_indented(gen_node(
-    (&node.type_annotation).into_node(),
-    context,
-  )));
+  items.extend(indented_if_start_of_line_indented(gen_node((&node.type_annotation).into_node(), context)));
   items
 }
 
@@ -419,10 +412,7 @@ pub(super) fn gen_satisfies_expr<'a>(node: &'a TSSatisfiesExpression<'a>, contex
   let mut items = gen_node((&node.expression).into_node(), context);
   items.push_sc(sc!(" satisfies"));
   items.push_signal(Signal::SpaceIfNotTrailing);
-  items.push_condition(conditions::with_indent_if_start_of_line_indented(gen_node(
-    (&node.type_annotation).into_node(),
-    context,
-  )));
+  items.extend(indented_if_start_of_line_indented(gen_node((&node.type_annotation).into_node(), context)));
   items
 }
 
@@ -456,7 +446,7 @@ pub(super) fn gen_assignment_expr<'a>(node: &'a AssignmentExpression<'a>, contex
             items.push_sc(sc!(" ="));
             items.extend(gen_trailing_comments(&op.range(), context));
           } else {
-            items = indent_if_start_of_line(items).into_print_items(context.arena);
+            items = indented_if_start_of_line(items);
           }
 
           generated_nodes.push(ir_helpers::GeneratedValue {
@@ -1004,7 +994,7 @@ pub(super) fn gen_call_expr_like<'a>(node: CallExprLike<'a>, context: &mut Conte
     items.extend(gen_node(type_args.into_node(), context));
   }
 
-  items.push_condition(conditions::with_indent_if_start_of_line_indented(gen_parameters_or_arguments(
+  items.extend(indented_if_start_of_line_indented(gen_parameters_or_arguments(
     GenParametersOrArgumentsOptions {
       node: call_expr.into_node(),
       range: call_expr.get_parameters_range(context),
@@ -1037,7 +1027,7 @@ pub(super) fn gen_import_expr<'a>(node: &'a ImportExpression<'a>, context: &mut 
   if let Some(options) = &node.options {
     nodes.push(options.into_node());
   }
-  items.push_condition(conditions::with_indent_if_start_of_line_indented(gen_parameters_or_arguments(
+  items.extend(indented_if_start_of_line_indented(gen_parameters_or_arguments(
     GenParametersOrArgumentsOptions {
       node: node.into_node(),
       range: Some(SourceRange::new(tokens[open_paren_index].start(), node.end())),
