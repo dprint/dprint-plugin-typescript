@@ -16,6 +16,41 @@ impl BinaryOp {
     }
   }
 
+  /// Gets the kind of the operator's token.
+  pub fn token_kind(&self) -> TokenKind {
+    match self {
+      BinaryOp::Binary(op) => match op {
+        BinaryOperator::Equality => TokenKind::Eq2,
+        BinaryOperator::Inequality => TokenKind::Neq,
+        BinaryOperator::StrictEquality => TokenKind::Eq3,
+        BinaryOperator::StrictInequality => TokenKind::Neq2,
+        BinaryOperator::LessThan => TokenKind::LAngle,
+        BinaryOperator::LessEqualThan => TokenKind::LtEq,
+        BinaryOperator::GreaterThan => TokenKind::RAngle,
+        BinaryOperator::GreaterEqualThan => TokenKind::GtEq,
+        BinaryOperator::Addition => TokenKind::Plus,
+        BinaryOperator::Subtraction => TokenKind::Minus,
+        BinaryOperator::Multiplication => TokenKind::Star,
+        BinaryOperator::Division => TokenKind::Slash,
+        BinaryOperator::Remainder => TokenKind::Percent,
+        BinaryOperator::Exponential => TokenKind::Star2,
+        BinaryOperator::ShiftLeft => TokenKind::ShiftLeft,
+        BinaryOperator::ShiftRight => TokenKind::ShiftRight,
+        BinaryOperator::ShiftRightZeroFill => TokenKind::ShiftRight3,
+        BinaryOperator::BitwiseOR => TokenKind::Pipe,
+        BinaryOperator::BitwiseXOR => TokenKind::Caret,
+        BinaryOperator::BitwiseAnd => TokenKind::Amp,
+        BinaryOperator::In => TokenKind::In,
+        BinaryOperator::Instanceof => TokenKind::Instanceof,
+      },
+      BinaryOp::Logical(op) => match op {
+        LogicalOperator::Or => TokenKind::Pipe2,
+        LogicalOperator::And => TokenKind::Amp2,
+        LogicalOperator::Coalesce => TokenKind::Question2,
+      },
+    }
+  }
+
   pub fn is_add_sub(&self) -> bool {
     matches!(self, BinaryOp::Binary(BinaryOperator::Addition | BinaryOperator::Subtraction))
   }

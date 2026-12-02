@@ -1,8 +1,8 @@
 use super::*;
 
 pub(super) fn gen_conditional_expr<'a>(node: &'a ConditionalExpression<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let question_token = context.token_finder.get_first_operator_after(&node.test, "?").unwrap();
-  let colon_token = context.token_finder.get_first_operator_after(&node.consequent, ":").unwrap();
+  let question_token = context.token_finder.get_first_operator_after(&node.test, TokenKind::Question).unwrap();
+  let colon_token = context.token_finder.get_first_operator_after(&node.consequent, TokenKind::Colon).unwrap();
   let line_per_expression = context.config.conditional_expression_line_per_expression;
   let has_newline_test_cons = node_helpers::get_use_new_lines_for_nodes(&node.test, &node.consequent, context.program);
   let has_newline_cons_alt = node_helpers::get_use_new_lines_for_nodes(&node.consequent, &node.alternate, context.program);

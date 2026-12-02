@@ -1006,7 +1006,7 @@ pub(super) fn gen_do_while_stmt<'a>(node: &'a DoWhileStatement<'a>, context: &mu
     items.extend(gen_control_flow_separator(
       context.config.do_while_statement_next_control_flow_position,
       &node.body.range(),
-      "while",
+      TokenKind::While,
       None,
       None,
       context,
@@ -1561,7 +1561,7 @@ pub(super) fn gen_if_stmt<'a>(node: &'a IfStatement<'a>, context: &mut Context<'
     items.extend(gen_control_flow_separator(
       context.config.if_statement_next_control_flow_position,
       &cons_range,
-      "else",
+      TokenKind::Else,
       Some(if_stmt_start_ln),
       Some(result.close_brace_condition_ref),
       context,
@@ -1570,7 +1570,7 @@ pub(super) fn gen_if_stmt<'a>(node: &'a IfStatement<'a>, context: &mut Context<'
     // generate the leading comments before the else keyword
     let else_keyword = context
       .token_finder
-      .get_first_keyword_after(&cons_range, "else")
+      .get_first_keyword_after(&cons_range, TokenKind::Else)
       .expect("Expected to find an else keyword.");
     items.extend(gen_leading_comments(&else_keyword.range(), context));
     items.extend(gen_leading_comments(&alt.range(), context));
@@ -1917,7 +1917,7 @@ pub(super) fn gen_try_stmt<'a>(node: &'a TryStatement<'a>, context: &mut Context
     items.extend(gen_control_flow_separator(
       next_control_flow_position,
       &last_block_range,
-      "catch",
+      TokenKind::Catch,
       Some(last_block_start_ln),
       None,
       context,
@@ -1933,7 +1933,7 @@ pub(super) fn gen_try_stmt<'a>(node: &'a TryStatement<'a>, context: &mut Context
     items.extend(gen_control_flow_separator(
       next_control_flow_position,
       &last_block_range,
-      "finally",
+      TokenKind::Finally,
       Some(last_block_start_ln),
       None,
       context,
