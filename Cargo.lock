@@ -210,8 +210,7 @@ dependencies = [
 [[package]]
 name = "dprint-core"
 version = "0.78.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec9cb0adca1fc0d7e0184ddf4513bdfa5c672c82fcb9c89d0303b8010b5bba9c"
+source = "git+https://github.com/dprint/dprint?branch=perf-core-conditional-indent-signals#db2b8d42bfd77e69d3f3bc30fd6c6374c83e6edf"
 dependencies = [
  "bumpalo",
  "hashbrown 0.15.5",
