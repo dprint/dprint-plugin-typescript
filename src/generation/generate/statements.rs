@@ -3,13 +3,13 @@ use super::*;
 /* literals */
 
 pub(super) fn gen_big_int_literal<'a>(node: &'a BigIntLiteral<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  node.text_fast(context.program).to_string().into_print_items(context.arena)
+  node.text_fast(context.program).into_print_items(context.arena)
 }
 
 pub(super) fn gen_bool_literal<'a>(arena: &'a Arena, node: &BooleanLiteral) -> PrintItems<'a> {
   match node.value {
-    true => "true",
-    false => "false",
+    true => sc!("true"),
+    false => sc!("false"),
   }
   .into_print_items(arena)
 }
