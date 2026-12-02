@@ -73,3 +73,12 @@ testing ;
 // dprint-ignore
 testing ;
 testing;
+
+== should format when the ignore text is only outside of a comment ==
+const text = "dprint-ignore";
+call(5, 6, 7,
+    8, 9, 10);
+
+[expect]
+const text = "dprint-ignore";
+call(5, 6, 7, 8, 9, 10);

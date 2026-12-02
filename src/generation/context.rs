@@ -65,6 +65,9 @@ pub struct Context<'a> {
   /// Stores whether the parent requires all properties have consistent quoting.
   consistent_quote_props_stack: Stack<bool>,
   handled_comments: HandledComments<'a>,
+  /// Whether the file text contains the ignore node comment text anywhere. When it doesn't,
+  /// which is nearly always, no comment can be an ignore comment so the checks are skipped.
+  pub has_ignore_node_comment_text: bool,
   stored_ln_ranges: FxHashMap<(SourcePos, SourcePos), (LineNumber, LineNumber)>,
   stored_lsil: FxHashMap<(SourcePos, SourcePos), LineStartIndentLevel>,
   stored_ln: FxHashMap<(SourcePos, SourcePos), LineNumber>,
@@ -139,6 +142,7 @@ impl<'a> Context<'a> {
       parent_stack: Default::default(),
       consistent_quote_props_stack: Default::default(),
       handled_comments: HandledComments::new_in(program, arena.bump()),
+      has_ignore_node_comment_text: memchr::memmem::find(program.text().as_bytes(), config.ignore_node_comment_text.as_bytes()).is_some(),
       stored_ln_ranges: FxHashMap::default(),
       stored_lsil: FxHashMap::default(),
       stored_ln: FxHashMap::default(),

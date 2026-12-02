@@ -34,9 +34,10 @@ pub(super) fn gen_for_member_like_expr_item<'a>(item: &MemberLikeExprItem<'a>, c
       let range = computed.range;
       let is_optional = item.is_optional(context.program);
       let leading_comments = context.comments.leading_comments_with_previous(range.start);
-      let has_ignore_comment = leading_comments
-        .clone()
-        .any(|c| ir_helpers::text_has_dprint_ignore(c.text, &context.config.ignore_node_comment_text));
+      let has_ignore_comment = context.has_ignore_node_comment_text
+        && leading_comments
+          .clone()
+          .any(|c| ir_helpers::text_has_dprint_ignore(c.text, &context.config.ignore_node_comment_text));
       let mut items = gen_comments_as_leading(&range, leading_comments, context);
       if has_ignore_comment {
         items.push_force_current_line_indentation();

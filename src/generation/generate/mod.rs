@@ -484,9 +484,10 @@ pub(super) fn gen_jsx_spread_attribute<'a>(node: &'a JSXSpreadAttribute<'a>, con
     .expect("Expected to find the spread token of the jsx spread attribute.");
   let inner_range = SourceRange::new(dot_dot_dot.start(), node.argument.end());
   let leading_comments = context.comments.leading_comments_with_previous(inner_range.start);
-  if leading_comments
-    .clone()
-    .any(|c| ir_helpers::text_has_dprint_ignore(c.text, &context.config.ignore_node_comment_text))
+  if context.has_ignore_node_comment_text
+    && leading_comments
+      .clone()
+      .any(|c| ir_helpers::text_has_dprint_ignore(c.text, &context.config.ignore_node_comment_text))
   {
     let mut items = gen_comments_as_leading(&inner_range, leading_comments, context);
     items.push_force_current_line_indentation();
@@ -572,6 +573,9 @@ fn get_text_with_trimmed_line_ends(text: &str) -> Cow<'_, str> {
 }
 
 pub(super) fn get_has_ignore_comment<'a>(leading_comments: &CommentsIterator<'a>, node: Node<'a>, context: &Context<'a>) -> bool {
+  if !context.has_ignore_node_comment_text {
+    return false;
+  }
   let comments = match node.parent(context.program) {
     Some(Node::JSXElement(jsx_element)) => get_comments_for_jsx_children(&jsx_element.children, &node.start(), context),
     Some(Node::JSXFragment(jsx_fragment)) => get_comments_for_jsx_children(&jsx_fragment.children, &node.start(), context),
@@ -619,6 +623,9 @@ pub(super) fn get_has_ignore_comment<'a>(leading_comments: &CommentsIterator<'a>
 }
 
 pub(super) fn is_ignore_jsx_expr_container<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
+  if !context.has_ignore_node_comment_text {
+    return false;
+  }
   if let Node::JSXExpressionContainer(expr_container) = node
     && let JSXExpression::EmptyExpression(empty_expr) = &expr_container.expression
   {
