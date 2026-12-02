@@ -47,7 +47,7 @@ pub(super) fn gen_conditional_type<'a>(node: &'a TSConditionalType<'a>, context:
     items.push_info(top_most_data.il);
   }
 
-  items.push_condition(conditions::indent_if_start_of_line(ir_helpers::new_line_group({
+  items.extend(indented_if_start_of_line(ir_helpers::new_line_group({
     let mut items = gen_node((&node.extends_type).into_node(), context);
     if question_position == OperatorPosition::SameLine {
       items.push_sc(sc!(" ?"));
@@ -138,7 +138,7 @@ pub(super) fn gen_conditional_type<'a>(node: &'a TSConditionalType<'a>, context:
   if !is_false_type_indented {
     items.extend(false_type_generated);
   } else {
-    items.push_condition(conditions::indent_if_start_of_line(false_type_generated));
+    items.extend(indented_if_start_of_line(false_type_generated));
   }
 
   return items;
@@ -419,7 +419,7 @@ pub(super) fn gen_ts_import_call_options<'a>(node: &'a ObjectExpression<'a>, wit
           Some(end_ln),
         ));
       }
-      items.push_condition(indent_if_start_of_line_or_start_of_line_indented({
+      items.extend(indented_if_start_of_line_or_start_of_line_indented({
         let mut items = PrintItems::new(context.arena);
         items.push_sc(sc!("with: "));
         items.extend(gen_node(with_value.into_node(), context));
@@ -430,9 +430,7 @@ pub(super) fn gen_ts_import_call_options<'a>(node: &'a ObjectExpression<'a>, wit
             } else {
               items.push_condition(conditions::if_true(
                 "trailingComma",
-                context
-                  .arena
-                  .alloc_resolver(move |context| condition_helpers::is_on_different_line(context, start_ln)),
+                condition_resolvers::is_on_different_line(start_ln),
                 sc!(",").into_print_items(context.arena),
               ));
             }
@@ -449,9 +447,7 @@ pub(super) fn gen_ts_import_call_options<'a>(node: &'a ObjectExpression<'a>, wit
       } else {
         items.push_condition(conditions::if_true(
           "newlineIfMultipleLines",
-          context
-            .arena
-            .alloc_resolver(move |context| condition_helpers::is_on_different_line(context, start_ln)),
+          condition_resolvers::is_on_different_line(start_ln),
           Signal::NewLine.into_print_items(context.arena),
         ));
         items.push_info(end_ln);
@@ -544,9 +540,7 @@ pub(super) fn gen_mapped_type<'a>(node: &'a TSMappedType<'a>, context: &mut Cont
       let is_different_line_than_start: ConditionResolver<'a> = if force_use_new_lines {
         condition_resolvers::true_resolver()
       } else {
-        context
-          .arena
-          .alloc_resolver(move |context| condition_helpers::is_on_different_line(context, start_ln))
+        condition_resolvers::is_on_different_line(start_ln)
       };
       let inner_items = {
         let mut items = PrintItems::new(context.arena);
@@ -577,7 +571,7 @@ pub(super) fn gen_mapped_type<'a>(node: &'a TSMappedType<'a>, context: &mut Cont
               items.extend(gen_mapped_type_param(node, context));
               items.push_sc(sc!(" as"));
               items.push_signal(Signal::SpaceIfNotTrailing);
-              items.push_condition(conditions::with_indent_if_start_of_line_indented(gen_node(name_type.into_node(), context)));
+              items.extend(indented_if_start_of_line_indented(gen_node(name_type.into_node(), context)));
             } else {
               items.extend(gen_mapped_type_param(node, context));
             }
@@ -656,7 +650,7 @@ pub(super) fn gen_mapped_type_param<'a>(node: &'a TSMappedType<'a>, context: &mu
   let mut items = PrintItems::new(context.arena);
   items.extend(gen_node((&node.key).into_node(), context));
   items.push_signal(Signal::SpaceOrNewLine);
-  items.push_condition(conditions::indent_if_start_of_line({
+  items.extend(indented_if_start_of_line({
     let mut items = PrintItems::new(context.arena);
     items.push_sc(sc!("in"));
     items.push_signal(Signal::SpaceIfNotTrailing);
@@ -722,7 +716,7 @@ pub(super) fn gen_parenthesized_type_inner<'a>(node: &'a TSParenthesizedType<'a>
     return gen_node((&node.type_annotation).into_node(), context);
   }
 
-  let generated_type = conditions::with_indent_if_start_of_line_indented(gen_node_in_parens(
+  let generated_type = indented_if_start_of_line_indented(gen_node_in_parens(
     |context| gen_node((&node.type_annotation).into_node(), context),
     GenNodeInParensOptions {
       inner_range: node.type_annotation.range(),
@@ -732,8 +726,7 @@ pub(super) fn gen_parenthesized_type_inner<'a>(node: &'a TSParenthesizedType<'a>
       inline_multi_line_last_value_start_ln: None,
     },
     context,
-  ))
-  .into_print_items(context.arena);
+  ));
 
   return if use_new_line_group(node, context) {
     new_line_group(generated_type)
@@ -847,7 +840,7 @@ pub(super) fn gen_type_param<'a>(node: &'a TSTypeParameter<'a>, context: &mut Co
 
   if let Some(constraint) = &node.constraint {
     items.push_signal(Signal::SpaceOrNewLine);
-    items.push_condition(conditions::indent_if_start_of_line({
+    items.extend(indented_if_start_of_line({
       let mut items = PrintItems::new(context.arena);
       // the `in` of a mapped type is generated in gen_mapped_type_param because it's not a type parameter in oxc
       items.push_sc(sc!("extends"));
