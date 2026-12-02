@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use oxc_allocator::Allocator;
 use oxc_parser::ParseOptions;
 use oxc_parser::Parser;
 use oxc_parser::config::TokensParserConfig;
 use oxc_span::SourceType;
 
+use super::AllocatorPool;
 use super::ParseDiagnostic;
 use super::ParseDiagnosticsError;
 use super::ParsedProgram;
@@ -17,7 +17,7 @@ use crate::Result;
 use crate::ast::SourceTextInfo;
 
 /// Parses the provided text with the given source type.
-pub(super) fn parse_source_type(specifier: Arc<str>, text: Arc<str>, source_type: SourceType) -> Result<ParsedSource> {
+pub(super) fn parse_source_type(specifier: Arc<str>, text: Arc<str>, source_type: SourceType, allocator_pool: Option<&AllocatorPool>) -> Result<ParsedSource> {
   // the positions would all be offset by the byte order mark, so strip it. This
   // only reallocates in the rare case that one is actually present.
   let text: Arc<str> = match text.strip_prefix('\u{FEFF}') {
@@ -29,18 +29,19 @@ pub(super) fn parse_source_type(specifier: Arc<str>, text: Arc<str>, source_type
   // level an await expression (`let` followed by a newline and `[a] = 1` only
   // parses as an assignment in a script)
   if source_type.is_unambiguous()
-    && let Ok(parsed_source) = parse_source_type_inner(specifier.clone(), text.clone(), source_type.with_module(true))
+    && let Ok(parsed_source) = parse_source_type_inner(specifier.clone(), text.clone(), source_type.with_module(true), allocator_pool)
     && parsed_source.diagnostics.is_empty()
   {
     return Ok(parsed_source);
   }
-  parse_source_type_inner(specifier, text, source_type)
+  parse_source_type_inner(specifier, text, source_type, allocator_pool)
 }
 
-fn parse_source_type_inner(specifier: Arc<str>, text: Arc<str>, source_type: SourceType) -> Result<ParsedSource> {
+fn parse_source_type_inner(specifier: Arc<str>, text: Arc<str>, source_type: SourceType, allocator_pool: Option<&AllocatorPool>) -> Result<ParsedSource> {
   let owner = ParsedSourceOwner {
-    allocator: Allocator::default(),
+    allocator: allocator_pool.map(|pool| pool.take()).unwrap_or_default(),
     text: text.clone(),
+    allocator_pool: allocator_pool.cloned(),
   };
   let mut diagnostics = Vec::new();
   let mut is_fatal = false;
@@ -210,6 +211,6 @@ mod test {
   }
 
   fn parse_ts(text: &str) -> Result<ParsedSource> {
-    parse_source_type("file:///my_file.ts".into(), text.into(), SourceType::ts())
+    parse_source_type("file:///my_file.ts".into(), text.into(), SourceType::ts(), None)
   }
 }

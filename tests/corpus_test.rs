@@ -335,6 +335,7 @@ fn get_lost_tokens(file: &CorpusFile, config: &Configuration) -> Vec<String> {
       path: &file.path,
       extension: None,
       text: text.into(),
+      allocator_pool: None,
     });
     source.ok().map(|source| source.with_program(token_counts::count))
   };
@@ -375,6 +376,7 @@ fn format(path: &Path, text: String, config: &Configuration) -> Option<String> {
     config,
     external_formatter: None,
     arena_pool: None,
+    allocator_pool: None,
   });
   match result {
     Ok(Some(formatted)) => Some(formatted),
@@ -582,6 +584,7 @@ mod reduce {
           path,
           extension: None,
           text: Arc::from(text),
+          allocator_pool: None,
         });
         if !parsed_source.is_ok_and(|parsed_source| parsed_source.diagnostics().is_empty()) {
           return false;
@@ -639,6 +642,7 @@ mod reduce {
       path,
       extension: None,
       text: Arc::from(text),
+      allocator_pool: None,
     })
     .ok()?;
     let tree = parsed_source.with_program(|program, _| {

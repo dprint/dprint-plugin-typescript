@@ -930,6 +930,7 @@ mod test {
       path: Path::new(file_name),
       extension: None,
       text: text.into(),
+      allocator_pool: None,
     })
   }
 
@@ -942,6 +943,7 @@ mod test {
       config: &config,
       external_formatter: None,
       arena_pool: None,
+      allocator_pool: None,
     });
     result.unwrap().unwrap_or_else(|| text.to_string())
   }
