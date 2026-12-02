@@ -29,6 +29,7 @@ mod helpers;
 mod helpers2;
 mod interface_jsx;
 mod statements;
+mod stream;
 mod types;
 
 use class::*;
@@ -42,6 +43,7 @@ use helpers::gen_separated_values;
 use helpers2::*;
 use interface_jsx::*;
 use statements::*;
+use stream::*;
 use types::*;
 
 pub(crate) use comments::detached_preamble_len;
@@ -50,6 +52,11 @@ pub(crate) use helpers::get_semicolon_on_later_line;
 pub(crate) use helpers::get_stmt_group_kind;
 pub(crate) use helpers::get_stmt_range_with_decorators;
 pub(crate) use statements::IfChainBranch;
+pub(crate) use stream::StreamedList;
+pub(crate) use stream::Streaming;
+pub(crate) use stream::is_streamed_file;
+#[cfg(test)]
+pub(crate) use stream::test as stream_test;
 
 pub fn generate<'a>(
   arena: &'a Arena,
@@ -57,14 +64,44 @@ pub fn generate<'a>(
   config: &'a Configuration,
   external_formatter: Option<&'a ExternalFormatter<'a>>,
 ) -> crate::Result<PrintItems<'a>> {
-  // the parser doesn't always report an error for a decorator where one isn't allowed
-  if let Some(token) = program.dropped_decorator_token() {
-    return Err(format!("Decorators are not valid here at line {}", token.start_line_fast(program) + 1).into());
-  }
+  check_dropped_decorator(program)?;
+  let mut context = Context::new(arena, program.node(), program, config, external_formatter);
+  let items = gen_file(&mut context);
+  finish_file(items, context)
+}
 
-  let program_node = program.node();
-  let mut context = Context::new(arena, program_node, program, config, external_formatter);
-  let mut items = gen_node(program_node, &mut context);
+/// Generates the print items like `generate`, with the statements of a large file (and of the large
+/// function bodies directly in them) generated and printed a chunk at a time.
+///
+/// Returns `None` when a chunk couldn't be printed on its own, in which case the file needs to be
+/// generated with `generate` instead.
+pub(crate) fn generate_streamed<'a>(
+  arena: &'a Arena,
+  program: ProgramInfo<'a>,
+  config: &'a Configuration,
+  external_formatter: Option<&'a ExternalFormatter<'a>>,
+  streaming: Streaming,
+) -> crate::Result<Option<PrintItems<'a>>> {
+  check_dropped_decorator(program)?;
+  let mut context = Context::new(arena, program.node(), program, config, external_formatter);
+  context.streaming = Some(streaming);
+  let items = gen_file(&mut context);
+  if context.streaming.as_ref().is_some_and(|streaming| streaming.error.is_some()) {
+    return Ok(None);
+  }
+  finish_file(items, context).map(Some)
+}
+
+fn check_dropped_decorator(program: ProgramInfo) -> crate::Result<()> {
+  // the parser doesn't always report an error for a decorator where one isn't allowed
+  match program.dropped_decorator_token() {
+    Some(token) => Err(format!("Decorators are not valid here at line {}", token.start_line_fast(program) + 1).into()),
+    None => Ok(()),
+  }
+}
+
+fn gen_file<'a>(context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = gen_node(context.program.node(), context);
   items.push_condition(if_true(
     "endOfFileNewLine",
     context
@@ -76,14 +113,17 @@ pub fn generate<'a>(
   #[cfg(debug_assertions)]
   context.assert_end_of_file_state();
 
-  if let Some(diagnostic) = context.diagnostics.pop() {
-    return Err(diagnostic.message.into());
-  }
-
-  if config.file_indent_level > 0 {
-    Ok(with_indent_times(items, config.file_indent_level))
+  if context.config.file_indent_level > 0 {
+    with_indent_times(items, context.config.file_indent_level)
   } else {
-    Ok(items)
+    items
+  }
+}
+
+fn finish_file<'a>(items: PrintItems<'a>, mut context: Context<'a>) -> crate::Result<PrintItems<'a>> {
+  match context.diagnostics.pop() {
+    Some(diagnostic) => Err(diagnostic.message.into()),
+    None => Ok(items),
   }
 }
 

@@ -4,9 +4,13 @@ use dprint_core::formatting::IndentLevel;
 use dprint_core::formatting::IsStartOfLine;
 use dprint_core::formatting::LineNumber;
 use dprint_core::formatting::LineStartIndentLevel;
+use dprint_core::formatting::PrintItems;
+use dprint_core::formatting::PrintPartError;
+use dprint_core::formatting::PrintedText;
 use oxc_span::FileExtension;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;
+use std::marker::PhantomData;
 
 use super::*;
 use crate::ast::*;
@@ -52,6 +56,13 @@ pub(crate) struct GenerateDiagnostic {
 /// A vector allocated in the arena.
 pub type BumpVec<'a, T> = dprint_core::formatting::bumpalo::collections::Vec<'a, T>;
 
+/// The state for generating the print items of a program.
+///
+/// The program can be generated in chunks that each have a context of their own with a shorter
+/// lifetime (see [`Context::gen_chunk`]). The state that's for the whole program (ex. the comments
+/// that were generated) is moved to the context of the chunk and back, while the state of the
+/// chunk (ex. its arena and the infos stored for its nodes) starts out without what refers to
+/// print items, infos or conditions, since those can't be used in another chunk.
 pub struct Context<'a> {
   /// The arena the print items are allocated in.
   pub arena: &'a Arena,
@@ -107,7 +118,15 @@ pub struct Context<'a> {
   pub last_generated_node_pos: SourcePos,
   pub diagnostics: Vec<GenerateDiagnostic>,
   pub resolved_import_groups: Option<&'a crate::generation::imports::resolved::ResolvedGroups>,
+  /// The state for generating the statements of large lists a chunk at a time.
+  pub streaming: Option<Streaming>,
+  /// The statements the chunk being generated is in, when generating them a chunk at a time.
+  pub streamed_list: Option<StreamedList>,
 }
+
+/// Proves that the program outlives a chunk of it, so the closure generating the chunk can
+/// use the program's nodes with the chunk's context.
+pub struct ChunkOf<'c, 'a>(PhantomData<&'c &'a ()>);
 
 impl<'a> Context<'a> {
   /// Allocates the text in the arena so it lives as long as the print items.
@@ -165,7 +184,90 @@ impl<'a> Context<'a> {
       last_generated_node_pos: SourcePos::START,
       diagnostics: Vec::new(),
       resolved_import_groups: config.module_import_groups_cache.get_or_compile(config),
+      streaming: None,
+      streamed_list: None,
     }
+  }
+
+  /// Generates print items with a context for a chunk of the program that allocates in the arena,
+  /// then prints them as the next part of the text and resets the arena.
+  ///
+  /// The chunk's lifetime is higher-ranked, so the compiler ensures nothing from the chunk
+  /// outlives the arena being reset.
+  pub fn gen_chunk(
+    &mut self,
+    arena: &mut Arena,
+    list: StreamedList,
+    printed: &mut PrintedText,
+    gen_items: impl for<'c> FnOnce(&mut Context<'c>, ChunkOf<'c, 'a>) -> PrintItems<'c>,
+  ) -> Result<(), PrintPartError> {
+    let mut chunk = self.start_chunk(arena, list);
+    let items = gen_items(&mut chunk, ChunkOf(PhantomData));
+    let streaming = chunk.streaming.as_ref().unwrap();
+    // a chunk of statements in it failed, so the rest isn't printed
+    let result = match streaming.error {
+      Some(error) => Err(error),
+      None => printed.print(items, streaming.print_options()),
+    };
+    self.finish_chunk(chunk);
+    arena.reset();
+    result
+  }
+
+  fn start_chunk<'c>(&mut self, arena: &'c Arena, list: StreamedList) -> Context<'c>
+  where
+    'a: 'c,
+  {
+    Context {
+      // the state for the whole program
+      program: self.program,
+      config: self.config,
+      comments: self.comments.clone(),
+      external_formatter: self.external_formatter,
+      token_finder: self.token_finder,
+      handled_comments: std::mem::take(&mut self.handled_comments),
+      has_ignore_node_comment_text: self.has_ignore_node_comment_text,
+      #[cfg(debug_assertions)]
+      last_generated_node_pos: self.last_generated_node_pos,
+      diagnostics: std::mem::take(&mut self.diagnostics),
+      resolved_import_groups: self.resolved_import_groups,
+      streaming: self.streaming.take(),
+      // the state for the chunk
+      arena,
+      current_node: self.current_node,
+      parent_stack: self.parent_stack.clone(),
+      consistent_quote_props_stack: self.consistent_quote_props_stack.clone(),
+      stored_ln_ranges: FxHashMap::default(),
+      stored_lsil: FxHashMap::default(),
+      stored_ln: FxHashMap::default(),
+      stored_il: FxHashMap::default(),
+      skip_iife_body_indent: self.skip_iife_body_indent,
+      tpl_class_names_sort_options: self.tpl_class_names_sort_options,
+      allow_blank_lines_in_list: self.allow_blank_lines_in_list,
+      force_blank_line_in_list: self.force_blank_line_in_list,
+      end_statement_or_member_lns: Default::default(),
+      before_comments_start_info_stack: Default::default(),
+      if_chain_branch: None,
+      expr_stmt_single_line_parent_brace_ref: None,
+      assignment_paren_end_ln: None,
+      assignment_curried_arrow_end_ln: None,
+      assignment_arrow_array_body_start: self.assignment_arrow_array_body_start,
+      nested_bin_expr_extra_indent: None,
+      prefer_single_line_value_start: self.prefer_single_line_value_start,
+      destructuring_target_in_parens_start: self.destructuring_target_in_parens_start,
+      streamed_list: Some(list),
+    }
+  }
+
+  fn finish_chunk(&mut self, chunk: Context) {
+    self.comments.continue_from(&chunk.comments);
+    self.handled_comments = chunk.handled_comments;
+    #[cfg(debug_assertions)]
+    {
+      self.last_generated_node_pos = chunk.last_generated_node_pos;
+    }
+    self.diagnostics = chunk.diagnostics;
+    self.streaming = chunk.streaming;
   }
 
   /// Whether the file was parsed with jsx enabled, which makes `<T>() => {}`

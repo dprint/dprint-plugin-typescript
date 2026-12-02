@@ -12,7 +12,10 @@ use crate::ast::ProgramInfo;
 
 use super::configuration::Configuration;
 pub use super::generation::ExternalFormatter;
+use super::generation::Streaming;
 use super::generation::generate;
+use super::generation::generate_streamed;
+use super::generation::is_streamed_file;
 use super::parsing::AllocatorPool;
 use super::parsing::ParseOptions;
 use super::parsing::ParsedSource;
@@ -94,7 +97,7 @@ pub fn format_text(options: FormatTextOptions) -> Result<Option<String>> {
       allocator_pool,
     })?;
     let arena = create_arena(arena_pool);
-    let formatted = parsed_source.with_program(|program, tokens| inner_format_program(&arena, program, tokens, config, external_formatter))?;
+    let formatted = parsed_source.with_program(|program, tokens| inner_format_program(&arena, arena_pool, program, tokens, config, external_formatter))?;
     match formatted {
       Some(new_text) => Ok(Some(new_text)),
       None => {
@@ -129,7 +132,7 @@ pub fn format_parsed_source(options: FormatParsedSourceOptions) -> Result<Option
     return Ok(None);
   }
   let arena = create_arena(arena_pool);
-  source.with_program(|program, tokens| inner_format_program(&arena, program, tokens, config, external_formatter))
+  source.with_program(|program, tokens| inner_format_program(&arena, arena_pool, program, tokens, config, external_formatter))
 }
 
 pub struct FormatProgramOptions<'a> {
@@ -176,7 +179,7 @@ pub fn format_program(options: FormatProgramOptions) -> Result<Option<String>> {
   if super::parsing::has_text_outside_tokens(program.source_text, program, tokens) {
     return Err("The program is missing text that's not in its tokens or comments, which happens when the parser recovers from a syntax error.".into());
   }
-  inner_format_program(arena, program, tokens, config, external_formatter)
+  inner_format_program(arena, None, program, tokens, config, external_formatter)
 }
 
 #[cfg(feature = "tracing")]
@@ -200,27 +203,62 @@ pub fn trace_file(file_path: &Path, file_text: &str, config: &Configuration) -> 
 
 fn inner_format_program<'a>(
   arena: &'a Arena,
+  arena_pool: Option<&ArenaPool>,
   program: &'a Program<'a>,
   tokens: &'a [Token],
   config: &'a Configuration,
   external_formatter: Option<&'a ExternalFormatter<'a>>,
 ) -> Result<Option<String>> {
   let data = ProgramData::new(program, tokens);
-  format_program_info(arena, ProgramInfo::new(&data), config, external_formatter)
+  format_program_info(arena, arena_pool, ProgramInfo::new(&data), config, external_formatter)
 }
 
 /// Formats a program whose data was already built (ex. along with the child index
 /// for range formatting), which saves building it again.
 pub(crate) fn format_program_info<'a>(
   arena: &'a Arena,
+  arena_pool: Option<&ArenaPool>,
   program: ProgramInfo<'a>,
   config: &'a Configuration,
   external_formatter: Option<&'a ExternalFormatter<'a>>,
 ) -> Result<Option<String>> {
   let file_text = program.text();
-  let print_items = generate(arena, program, config, external_formatter)?;
-  let result = dprint_core::formatting::print(print_items, config_to_print_options(file_text, config));
+  let result = match format_streamed(arena, arena_pool, program, config, external_formatter)? {
+    Some(result) => result,
+    None => {
+      let print_items = generate(arena, program, config, external_formatter)?;
+      dprint_core::formatting::print(print_items, config_to_print_options(file_text, config))
+    }
+  };
   if result == file_text { Ok(None) } else { Ok(Some(result)) }
+}
+
+/// Formats a large file with its statements generated and printed a chunk at a time, which uses
+/// much less memory. Returns `None` when the file isn't large or a chunk couldn't be printed on
+/// its own, in which case it needs to be formatted at once instead.
+fn format_streamed<'a>(
+  arena: &'a Arena,
+  arena_pool: Option<&ArenaPool>,
+  program: ProgramInfo<'a>,
+  config: &'a Configuration,
+  external_formatter: Option<&'a ExternalFormatter<'a>>,
+) -> Result<Option<String>> {
+  if !is_streamed_file(program) {
+    return Ok(None);
+  }
+  let file_text = program.text();
+  let streaming = Streaming::new(config_to_print_options(file_text, config), arena_pool.cloned());
+  let print_items = generate_streamed(arena, program, config, external_formatter, streaming)?;
+  let print_options = config_to_print_options(file_text, config);
+  let mut printed = PrintedText::new(0, print_options.output_capacity);
+  match print_items.map(|print_items| printed.print(print_items, &print_options)) {
+    Some(Ok(())) => Ok(Some(printed.into_text())),
+    _ => {
+      #[cfg(test)]
+      crate::generation::stream_test::FALLBACKS.set(crate::generation::stream_test::FALLBACKS.get() + 1);
+      Ok(None)
+    }
+  }
 }
 
 pub(crate) fn create_arena(arena_pool: Option<&ArenaPool>) -> Arena {

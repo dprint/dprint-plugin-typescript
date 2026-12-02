@@ -105,7 +105,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     let config = config_for_range(program, &range, config);
     let format_whole_file = || {
       let arena = create_arena(arena_pool);
-      format_program_info(&arena, program, &config, external_formatter)
+      format_program_info(&arena, arena_pool, program, &config, external_formatter)
     };
     if uses_carriage_return_line_endings(&body) {
       let formatted = format_whole_file()?;

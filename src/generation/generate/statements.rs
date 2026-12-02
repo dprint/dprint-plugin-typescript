@@ -460,7 +460,7 @@ pub(super) fn gen_program<'a>(node: &'a Program<'a>, context: &mut Context<'a>) 
     }
   }
 
-  items.extend(gen_statements(range, statements, context));
+  items.extend(gen_program_statements(range, statements, context));
 
   items
 }
@@ -888,8 +888,12 @@ pub(super) fn get_block_stmt_block_padding<'a>(node: &'a BlockStatement<'a>, con
 }
 
 pub(super) fn gen_function_body<'a>(node: &'a FunctionBody<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let streamed_list = get_function_body_streamed_list(node, context);
   gen_block(
-    |stmts, context| gen_statements(node.get_inner_range(context), stmts, context),
+    |stmts, context| match streamed_list {
+      Some(list) => gen_streamed_statements(list, node.get_inner_range(context), stmts, context),
+      None => gen_statements(node.get_inner_range(context), stmts, context),
+    },
     GenBlockOptions {
       range: Some(node.range()),
       // the directives always come before the other statements

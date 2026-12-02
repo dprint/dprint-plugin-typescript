@@ -1,3 +1,4 @@
+#[derive(Clone)]
 pub struct Stack<T> {
   items: Vec<T>,
 }

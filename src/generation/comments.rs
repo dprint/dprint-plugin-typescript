@@ -1,5 +1,6 @@
 use crate::ast::*;
 
+#[derive(Clone)]
 pub struct CommentTracker<'a> {
   program: ProgramInfo<'a>,
   tokens: &'a [TokenAndSpan],
@@ -13,6 +14,11 @@ impl<'a> CommentTracker<'a> {
       tokens: program.tokens(),
       token_index: 0,
     }
+  }
+
+  /// Continues from where the other tracker is (ex. one that was used for a chunk of the program).
+  pub fn continue_from(&mut self, other: &CommentTracker) {
+    self.token_index = other.token_index;
   }
 
   /// Gets the leading comments and all previously unhandled comments.
@@ -79,8 +85,8 @@ impl<'a> CommentTracker<'a> {
 
 /// The comments that were already generated, stored as a bit per comment in the program.
 ///
-/// This is kept on the heap rather than in the arena, so it can be kept for the whole program
-/// while the print items are generated in arenas of their own.
+/// This is kept for the whole program rather than in the arena, since the arena of a chunk
+/// of the program is reset once the chunk is printed.
 #[derive(Default)]
 pub struct HandledComments {
   words: Vec<u64>,
