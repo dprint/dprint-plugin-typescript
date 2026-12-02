@@ -79,3 +79,21 @@ function f() {
     x,
   );
 }
+
+== should put the statements of a body on the next line when braces are added to a body with a statement that gets braces ==
+function g() {
+  if (a) {
+    if(o!=null)for(h={},f=0;f<e.attributes.length;f++)h[e.attributes[f].name]=e.attributes[f].value;
+    b();
+  }
+}
+
+[expect]
+function g() {
+  if (a) {
+    if (o != null) {
+      for (h = {}, f = 0; f < e.attributes.length; f++) h[e.attributes[f].name] = e.attributes[f].value;
+    }
+    b();
+  }
+}
