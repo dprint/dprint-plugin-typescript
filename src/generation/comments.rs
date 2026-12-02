@@ -1,7 +1,3 @@
-use dprint_core::formatting::bumpalo;
-use dprint_core::formatting::bumpalo::Bump;
-
-use super::context::BumpVec;
 use crate::ast::*;
 
 pub struct CommentTracker<'a> {
@@ -82,32 +78,34 @@ impl<'a> CommentTracker<'a> {
 }
 
 /// The comments that were already generated, stored as a bit per comment in the program.
-pub struct HandledComments<'a> {
-  words: BumpVec<'a, u64>,
+///
+/// This is kept on the heap rather than in the arena, so it can be kept for the whole program
+/// while the print items are generated in arenas of their own.
+#[derive(Default)]
+pub struct HandledComments {
+  words: Vec<u64>,
 }
 
-impl<'a> HandledComments<'a> {
-  pub fn new_in(program: ProgramInfo<'a>, bump: &'a Bump) -> HandledComments<'a> {
+impl HandledComments {
+  pub fn new(program: ProgramInfo) -> HandledComments {
     let words_len = program.comment_container().len().div_ceil(64);
-    HandledComments {
-      words: bumpalo::vec![in bump; 0; words_len],
-    }
+    HandledComments { words: vec![0; words_len] }
   }
 
   #[inline]
-  pub fn contains(&self, comment: &Comment<'a>) -> bool {
+  pub fn contains(&self, comment: &Comment) -> bool {
     let (word_index, mask) = get_word_index_and_mask(comment);
     self.words[word_index] & mask != 0
   }
 
   #[inline]
-  pub fn insert(&mut self, comment: &Comment<'a>) {
+  pub fn insert(&mut self, comment: &Comment) {
     let (word_index, mask) = get_word_index_and_mask(comment);
     self.words[word_index] |= mask;
   }
 
   #[inline]
-  pub fn remove(&mut self, comment: &Comment<'a>) {
+  pub fn remove(&mut self, comment: &Comment) {
     let (word_index, mask) = get_word_index_and_mask(comment);
     self.words[word_index] &= !mask;
   }
