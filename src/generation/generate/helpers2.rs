@@ -1468,6 +1468,8 @@ pub(super) fn gen_assignment_like_with_token<'a>(
       if paren_end_ln.is_some() {
         reevaluation = Some(condition.create_reevaluation());
       }
+      // only the conditions for the parenthesized expression and the curried arrow function read the start line
+      let has_start_ln_reader = paren_end_ln.is_some() || curried_arrow_end_ln.is_some();
       if let Some(curried_arrow_end_ln) = curried_arrow_end_ln {
         // keep the arrows of a multi-line curried arrow function indented on the lines after the operator
         items.push_condition(if_true_or(
@@ -1485,7 +1487,9 @@ pub(super) fn gen_assignment_like_with_token<'a>(
       } else {
         items.push_condition(condition);
       }
-      items.push_info(start_ln);
+      if has_start_ln_reader {
+        items.push_info(start_ln);
+      }
     }
     // set back after because an assignment can be within the header of an assigned arrow function (ex. `(a = b) => [c]`)
     let arrow_array_body_start = get_arrow_array_body_with_kept_line_breaks(expr, context.config);
@@ -1503,19 +1507,13 @@ pub(super) fn gen_assignment_like_with_token<'a>(
       items.push_reevaluation(reevaluation);
     }
     items
-  }
-  .into_rc_path();
+  };
 
-  items.push_condition(if_true_or(
-    "indentIfStartOfLineIndentedOrTokenHadTrailingLineComment",
-    if had_op_trailing_comments {
-      condition_resolvers::true_resolver()
-    } else {
-      condition_resolvers::is_start_of_line_indented()
-    },
-    with_indent(generated_assignment.into_print_items(context.arena)),
-    generated_assignment.into_print_items(context.arena),
-  ));
+  if had_op_trailing_comments {
+    items.extend(with_indent(generated_assignment));
+  } else {
+    items.push_condition(conditions::with_indent_if_start_of_line_indented(generated_assignment));
+  }
 
   return items;
 
