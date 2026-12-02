@@ -1962,20 +1962,27 @@ pub(super) fn gen_line_numbers_region_start<'a>(arena: &'a Arena, line_numbers: 
 #[derive(Clone, Copy)]
 pub(super) struct LastItemLine<'a> {
   pub(super) line_number: LineNumber,
-  pub(super) start: &'a Cell<Option<(u32, u32)>>,
+  state: &'a LastItemLineState<'a>,
+}
+
+/// The state of a `LastItemLine` that changes while printing, which is in one allocation.
+struct LastItemLineState<'a> {
+  start: Cell<Option<(u32, u32)>>,
   /// The column numbers where it started on the same line as its last item.
-  pub(super) single_line_columns: &'a RefCell<BumpVec<'a, u32>>,
+  single_line_columns: RefCell<BumpVec<'a, u32>>,
   /// The resolved line number, without looking ahead to it.
-  pub(super) resolved: &'a Cell<Option<u32>>,
+  resolved: Cell<Option<u32>>,
 }
 
 impl<'a> LastItemLine<'a> {
   fn new(line_number: LineNumber, arena: &'a Arena) -> Self {
     Self {
       line_number,
-      start: arena.bump().alloc(Cell::new(None)),
-      single_line_columns: arena.bump().alloc(RefCell::new(BumpVec::new_in(arena.bump()))),
-      resolved: arena.bump().alloc(Cell::new(None)),
+      state: arena.bump().alloc(LastItemLineState {
+        start: Cell::new(None),
+        single_line_columns: RefCell::new(BumpVec::new_in(arena.bump())),
+        resolved: Cell::new(None),
+      }),
     }
   }
 
@@ -1983,19 +1990,19 @@ impl<'a> LastItemLine<'a> {
   fn gen_start(self, arena: &'a Arena) -> PrintItems<'a> {
     actions::action(arena, "memberExprLastItemLineStart", move |context| {
       let start = (context.writer_info.line_number, context.writer_info.column_number);
-      let last_start = self.start.replace(Some(start));
+      let last_start = self.state.start.replace(Some(start));
       if last_start.is_none() || last_start == Some(start) {
         return;
       }
-      let Some(resolved) = self.resolved.get() else {
+      let Some(resolved) = self.state.resolved.get() else {
         return;
       };
-      if self.single_line_columns.borrow().contains(&start.1) {
+      if self.state.single_line_columns.borrow().contains(&start.1) {
         context.shift_line_number(self.line_number, start.0 as isize - resolved as isize);
-        self.resolved.set(Some(start.0));
+        self.state.resolved.set(Some(start.0));
       } else {
         context.clear_info(self.line_number);
-        self.resolved.set(None);
+        self.state.resolved.set(None);
       }
     })
   }
@@ -2003,12 +2010,12 @@ impl<'a> LastItemLine<'a> {
   /// Generates the items for right after the line number is resolved.
   fn gen_resolved(self, arena: &'a Arena) -> PrintItems<'a> {
     actions::action(arena, "memberExprLastItemLineResolved", move |context| {
-      let Some((start_line, start_column)) = self.start.get() else {
+      let Some((start_line, start_column)) = self.state.start.get() else {
         return;
       };
       let line_number = context.writer_info.line_number;
-      self.resolved.set(Some(line_number));
-      let mut single_line_columns = self.single_line_columns.borrow_mut();
+      self.state.resolved.set(Some(line_number));
+      let mut single_line_columns = self.state.single_line_columns.borrow_mut();
       let index = single_line_columns.iter().position(|column| *column == start_column);
       match (line_number == start_line, index) {
         (true, None) => single_line_columns.push(start_column),
