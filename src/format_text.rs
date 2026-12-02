@@ -197,14 +197,25 @@ fn inner_format_program<'a>(
   config: &'a Configuration,
   external_formatter: Option<&'a ExternalFormatter<'a>>,
 ) -> Result<Option<String>> {
-  let file_text = program.source_text;
   let data = ProgramData::new(program, tokens);
-  let print_items = generate(arena, ProgramInfo::new(&data), config, external_formatter)?;
+  format_program_info(arena, ProgramInfo::new(&data), config, external_formatter)
+}
+
+/// Formats a program whose data was already built (ex. along with the child index
+/// for range formatting), which saves building it again.
+pub(crate) fn format_program_info<'a>(
+  arena: &'a Arena,
+  program: ProgramInfo<'a>,
+  config: &'a Configuration,
+  external_formatter: Option<&'a ExternalFormatter<'a>>,
+) -> Result<Option<String>> {
+  let file_text = program.text();
+  let print_items = generate(arena, program, config, external_formatter)?;
   let result = dprint_core::formatting::print(print_items, config_to_print_options(file_text, config));
   if result == file_text { Ok(None) } else { Ok(Some(result)) }
 }
 
-fn create_arena(arena_pool: Option<&ArenaPool>) -> Arena {
+pub(crate) fn create_arena(arena_pool: Option<&ArenaPool>) -> Arena {
   match arena_pool {
     Some(arena_pool) => arena_pool.create_arena(),
     None => Arena::new(),

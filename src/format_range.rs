@@ -14,9 +14,9 @@ use crate::ast::*;
 use super::configuration::Configuration;
 use super::configuration::SortOrder;
 use super::format_text::ExternalFormatter;
-use super::format_text::FormatParsedSourceOptions;
 use super::format_text::FormatTextOptions;
-use super::format_text::format_parsed_source;
+use super::format_text::create_arena;
+use super::format_text::format_program_info;
 use super::format_text::format_text;
 use super::generation::StmtGroupKind;
 use super::generation::detached_preamble_len;
@@ -97,29 +97,33 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     extension,
     text: body.clone(),
   })?;
-  let config = with_program_info(&parsed_source, |program| config_for_range(program, &range, config));
+  // the program info is only built once for the configuration, levels, and formatting the whole file
+  let (config, original) = with_program_info(&parsed_source, |program| -> Result<(Cow<Configuration>, OriginalFormat)> {
+    let config = config_for_range(program, &range, config);
+    let format_whole_file = || {
+      let arena = create_arena(arena_pool);
+      format_program_info(&arena, program, &config, external_formatter)
+    };
+    if uses_carriage_return_line_endings(&body) {
+      let formatted = format_whole_file()?;
+      return Ok((config, OriginalFormat::WholeFile(formatted)));
+    }
+    let Some(levels) = find_levels(program, &body, &range, &config) else {
+      return Ok((config, OriginalFormat::Unchanged));
+    };
+    let Some(formatted) = format_whole_file()? else {
+      // the whole file is already formatted, so the range is too
+      return Ok((config, OriginalFormat::Unchanged));
+    };
+    Ok((config, OriginalFormat::Levels { levels, formatted }))
+  })?;
+  let (levels, formatted) = match original {
+    // like `format_text`, formatting the whole file removes the byte order mark
+    OriginalFormat::WholeFile(formatted) => return Ok(formatted.or_else(|| (bom_len > 0).then(|| body.to_string()))),
+    OriginalFormat::Unchanged => return Ok(None),
+    OriginalFormat::Levels { levels, formatted } => (levels, formatted),
+  };
   let config: &Configuration = &config;
-  // the text is already parsed, so formatting the whole file uses that
-  let format_parsed_file = || {
-    format_parsed_source(FormatParsedSourceOptions {
-      source: &parsed_source,
-      config,
-      external_formatter,
-      arena_pool,
-    })
-  };
-  // like `format_text`, formatting the whole file removes the byte order mark
-  let whole_file = |formatted: Option<String>| formatted.or_else(|| (bom_len > 0).then(|| body.to_string()));
-  if uses_carriage_return_line_endings(&body) {
-    return Ok(whole_file(format_parsed_file()?));
-  }
-  let Some(levels) = with_program_info(&parsed_source, |program| find_levels(program, &body, &range, config)) else {
-    return Ok(None);
-  };
-  let Some(formatted) = format_parsed_file()? else {
-    // the whole file is already formatted, so the range is too
-    return Ok(None);
-  };
   let Ok(formatted_source) = parse_program(ParseOptions {
     path,
     extension,
@@ -148,6 +152,16 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     Replacement::Lines(result) => Ok(Some(format!("{}{}", &text[..bom_len], result))),
     Replacement::WholeFile => Ok(Some(formatted)),
   }
+}
+
+/// What formatting the whole original file gave.
+enum OriginalFormat {
+  /// The whole file was formatted since it uses carriage return line endings.
+  WholeFile(Option<String>),
+  /// Nothing in the range changes.
+  Unchanged,
+  /// The levels to try replacing the lines of, along with the formatted file.
+  Levels { levels: Vec<Level>, formatted: String },
 }
 
 /// Provides the program info of the parsed source to the closure.
