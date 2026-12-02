@@ -1732,25 +1732,29 @@ pub(super) fn gen_surrounded_by_tokens<'a>(
       }
       items.extend(gen_inner(context));
 
-      let before_trailing_comments_lc = LineAndColumn::new("beforeTrailingComments");
-      items.push_line_and_column(before_trailing_comments_lc);
-      items.extend(with_indent(gen_trailing_comments_as_statements(&open_token_end.range(), context)));
+      let mut comment_items = with_indent(gen_trailing_comments_as_statements(&open_token_end.range(), context));
       if opts.keep_blank_lines_before_close_token_comments {
-        items.extend(gen_blank_lines_before_close_token_comments(close_token_start, context));
+        comment_items.extend(gen_blank_lines_before_close_token_comments(close_token_start, context));
       }
-      items.extend(with_indent(gen_comments_as_statements(
+      comment_items.extend(with_indent(gen_comments_as_statements(
         close_token_start.leading_comments_fast(context.program),
         None,
         context,
       )));
-      items.push_condition(if_true(
-        "newLineIfHasCommentsAndNotStartOfNewLine",
-        context.arena.alloc_resolver(move |context| {
-          let had_comments = !condition_helpers::is_at_same_position(context, before_trailing_comments_lc)?;
-          Some(had_comments && !context.writer_info.is_start_of_line())
-        }),
-        Signal::NewLine.into_print_items(context.arena),
-      ));
+      // without any items, the position after them is the same and so the condition would be false
+      if !comment_items.is_empty() {
+        let before_trailing_comments_lc = LineAndColumn::new("beforeTrailingComments");
+        items.push_line_and_column(before_trailing_comments_lc);
+        items.extend(comment_items);
+        items.push_condition(if_true(
+          "newLineIfHasCommentsAndNotStartOfNewLine",
+          context.arena.alloc_resolver(move |context| {
+            let had_comments = !condition_helpers::is_at_same_position(context, before_trailing_comments_lc)?;
+            Some(had_comments && !context.writer_info.is_start_of_line())
+          }),
+          Signal::NewLine.into_print_items(context.arena),
+        ));
+      }
     } else {
       let comments = open_token_end.trailing_comments_fast(context.program);
       // the padding goes on its own lines, so a block with only comments is multi-line when padded
