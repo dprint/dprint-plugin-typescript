@@ -661,7 +661,7 @@ pub(super) fn gen_assignment_target<'a>(target: Node<'a>, context: &mut Context<
 
 /// Generates an assignment target surrounded in parens.
 pub(super) fn gen_assignment_target_in_parens<'a>(target: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let generated_items = conditions::with_indent_if_start_of_line_indented(gen_node_in_parens(
+  let generated_items = indented_if_start_of_line_indented(gen_node_in_parens(
     |context| gen_node(target, context),
     GenNodeInParensOptions {
       inner_range: target.range(),
@@ -671,8 +671,7 @@ pub(super) fn gen_assignment_target_in_parens<'a>(target: Node<'a>, context: &mu
       inline_multi_line_last_value_start_ln: None,
     },
     context,
-  ))
-  .into_print_items(context.arena);
+  ));
   new_line_group(generated_items)
 }
 

@@ -106,7 +106,7 @@ pub(super) fn gen_class_decl_or_expr<'a>(node: ClassDeclOrExpr<'a>, context: &mu
         ),
       },
     ));
-    items.push_condition(conditions::indent_if_start_of_line({
+    items.extend(indented_if_start_of_line({
       let mut items = PrintItems::new(context.arena);
       items.push_sc(sc!("extends "));
       items.extend(new_line_group({
@@ -963,7 +963,7 @@ pub(super) fn gen_export_named_specifier<'a>(node: &'a ExportSpecifier<'a>, cont
   // oxc has the same range for both names when there's no alias
   if node.exported.range() != node.local.range() {
     items.push_signal(Signal::SpaceOrNewLine);
-    items.push_condition(conditions::indent_if_start_of_line({
+    items.extend(indented_if_start_of_line({
       let mut items = PrintItems::new(context.arena);
       items.push_sc(sc!("as "));
       items.extend(gen_node((&node.exported).into_node(), context));
