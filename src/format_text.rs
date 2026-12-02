@@ -236,7 +236,9 @@ fn config_to_print_options(file_text: &str, config: &Configuration) -> PrintOpti
     max_width: config.line_width,
     use_tabs: config.use_tabs,
     new_line_text: resolve_new_line_kind(file_text, config.new_line_kind),
-    output_capacity: 0,
+    // the formatted text is usually about as long as the file text, and a little more covers
+    // nearly every file that gets longer (ex. 00_typescript.js gets 9.6% longer)
+    output_capacity: file_text.len() + file_text.len() / 8,
   }
 }
 
