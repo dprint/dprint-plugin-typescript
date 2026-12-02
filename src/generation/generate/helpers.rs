@@ -1474,7 +1474,7 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
         let (allow_inline_multi_line, allow_inline_single_line) = if let NodeOrSeparator::Node(value) = value {
           let is_last_value = node_index + 1 == nodes_count; // allow the last node to be single line
           (
-            !disallow_inline_multi_line[i] && allows_inline_multi_line(value, context, nodes_count > 1),
+            disallow_inline_multi_line.get(i) != Some(&true) && allows_inline_multi_line(value, context, nodes_count > 1),
             is_last_value,
           )
         } else {
@@ -1525,7 +1525,7 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
         };
 
         let previous_prefer_single_line_value_start = match value {
-          NodeOrSeparator::Node(node) if prefer_single_line_for_neighbors && disallow_inline_multi_line[i] => {
+          NodeOrSeparator::Node(node) if prefer_single_line_for_neighbors && disallow_inline_multi_line.get(i) == Some(&true) => {
             context.prefer_single_line_value_start.replace(get_inner_value(node).start())
           }
           _ => context.prefer_single_line_value_start,
@@ -1671,6 +1671,8 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
   /// last object). When every value with a same-kind neighbor is already multi-line because of how
   /// it's written, they're all allowed to be inline multi-line so they stay hugged
   /// (ex. `[{\n  a,\n}, {\n  b,\n}]`).
+  ///
+  /// The result is empty when no value has a same-kind neighbor.
   fn get_disallow_inline_multi_line_for_neighbors<'a>(nodes: &[NodeOrSeparator<'a>], context: &mut Context<'a>) -> BumpVec<'a, bool> {
     let mut has_same_kind_neighbor = get_has_same_kind_neighbor(nodes, context);
     let are_all_multi_line = nodes
@@ -1733,9 +1735,10 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
     items
   }
 
-  /// Gets if each value has a value beside it of the same kind.
+  /// Gets if each value has a value beside it of the same kind. This is empty when none do,
+  /// which is nearly always, so it's only allocated for the lists that have them.
   fn get_has_same_kind_neighbor<'a>(nodes: &[NodeOrSeparator<'a>], context: &Context<'a>) -> BumpVec<'a, bool> {
-    let mut result = bumpalo::vec![in context.arena.bump(); false; nodes.len()];
+    let mut result = BumpVec::new_in(context.arena.bump());
     let mut previous: Option<(usize, Option<NodeKind>)> = None;
     for (i, value) in nodes.iter().enumerate() {
       let NodeOrSeparator::Node(node) = value else {
@@ -1746,6 +1749,9 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
         && kind.is_some()
         && kind == previous_kind
       {
+        if result.is_empty() {
+          result.resize(nodes.len(), false);
+        }
         result[previous_index] = true;
         result[i] = true;
       }
