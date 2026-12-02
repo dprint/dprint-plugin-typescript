@@ -533,10 +533,14 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
   let open_brace_token = get_open_brace_token(opts.body_node, context);
   let use_braces = opts.use_braces;
   let is_body_empty_stmt = opts.body_node.kind() == NodeKind::EmptyStatement;
+  // the statements go on the line after the header, which makes the body multi-line without
+  // having to look ahead to where it ends (newlines are ignored when they're being forced off)
+  let is_body_on_new_line =
+    move |condition_context: &mut ConditionResolverContext| should_use_new_line && !is_body_empty_stmt && !condition_context.is_forcing_no_newlines();
   let mut inner_brace_space_condition = if_true(
     "spaceCondition",
     context.arena.alloc_resolver(move |condition_context| {
-      if is_body_empty_stmt {
+      if is_body_empty_stmt || is_body_on_new_line(condition_context) {
         return Some(false);
       }
       let (start_inner_line, start_inner_column) = condition_context.resolved_line_and_column(start_inner_text_lc)?;
@@ -572,7 +576,7 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
 
         match use_braces {
           UseBraces::WhenNotSingleLine => {
-            if force_braces {
+            if force_braces || is_body_on_new_line(condition_context) {
               Some(true)
             } else {
               let is_multiple_lines = condition_helpers::is_multiple_lines(condition_context, end_header_ln.unwrap_or(start_lc.line), end_ln)?;
@@ -648,6 +652,9 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
     Signal::NewLine.into_print_items(context.arena),
   );
   let newline_condition_ref = newline_condition.create_reference();
+  // whether the statements are on a later line than the header may have been resolved from
+  // where they were printed before going back, so it's checked again once they're printed
+  let newline_condition_reevaluation = newline_condition.create_reevaluation();
 
   // store the brace condition if ASI and the body is an expression statement
   if context.config.semicolons == Semicolons::Asi && node_helpers::is_expr_stmt_or_body_with_single_expr_stmt(opts.body_node) {
@@ -746,6 +753,7 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
   }
 
   items.push_line_and_column(end_statements_lc);
+  items.push_reevaluation(newline_condition_reevaluation);
   items.extend(gen_padding(padding.end));
   let mut close_brace_condition = if_true(
     "closeBrace",
