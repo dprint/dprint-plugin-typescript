@@ -31,3 +31,24 @@ DPRINT_TS_CORPUS=../deno cargo test --release --test corpus -- --baseline tests/
 ```
 
 It only fails for files that aren't in the baseline, and lists the files in the baseline that no longer have problems so they can be removed. Pass `--check-tokens` to also check that formatting doesn't lose any tokens or comments. Pass `--reduce <dir>` to reduce the files that keep changing to small snippets that still do. See `tests/corpus_test.rs` for the other options.
+
+## Benchmark
+
+`examples/bench.rs` times formatting a generated file and the files of corpus directories on one thread, with the files larger than 1 MB timed on their own:
+
+```sh
+cargo run --release --example bench -- ../deno
+```
+
+Pass `phases` before the directories to split the times into parsing and formatting, or `fingerprint` to print a hash of the formatted text of every file with the default and the Deno configuration, which shows whether a change affected the output.
+
+To compare two versions, build the bench at each and run them alternately with `compare`, which passes the arguments after `--` to them:
+
+```sh
+cargo build --release --example bench && cp target/release/examples/bench /tmp/bench-a
+git switch my-branch
+cargo build --release --example bench && cp target/release/examples/bench /tmp/bench-b
+/tmp/bench-b compare /tmp/bench-a /tmp/bench-b -- ../deno
+```
+
+Run it on a quiet machine, and when a change isn't meant to affect the output, check that the fingerprints of both versions are the same.
