@@ -30,15 +30,15 @@ impl<'a> TokenFinder<'a> {
   }
 
   pub fn get_previous_token_if_from_keyword(&self, node: &impl SourceRanged) -> Option<&'a TokenAndSpan> {
-    self.get_previous_token_if(node, |token| token.text_fast(self.program) == "from")
+    self.get_previous_token_if(node, |token| token.kind == TokenKind::From)
   }
 
   pub fn get_previous_token_if_colon(&self, node: &impl SourceRanged) -> Option<&'a TokenAndSpan> {
     self.get_previous_token_if(node, |token| token.kind == TokenKind::Colon)
   }
 
-  pub fn get_previous_token_if_operator(&self, node: &impl SourceRanged, operator_text: &str) -> Option<&'a TokenAndSpan> {
-    self.get_previous_token_if(node, |token| token.text_fast(self.program) == operator_text)
+  pub fn get_previous_token_if_operator(&self, node: &impl SourceRanged, operator: TokenKind) -> Option<&'a TokenAndSpan> {
+    self.get_previous_token_if(node, |token| token.kind == operator)
   }
 
   #[inline]
@@ -74,12 +74,12 @@ impl<'a> TokenFinder<'a> {
     self.get_first_token_within(node, |token| token.kind == TokenKind::Colon)
   }
 
-  pub fn get_first_operator_after(&self, node: &impl SourceRanged, operator_text: &str) -> Option<&'a TokenAndSpan> {
-    self.get_first_token_after_with_text(node, operator_text)
+  pub fn get_first_operator_after(&self, node: &impl SourceRanged, operator: TokenKind) -> Option<&'a TokenAndSpan> {
+    self.get_first_token_after_with_kind(node, operator)
   }
 
-  pub fn get_first_keyword_after(&self, node: &impl SourceRanged, keyword_text: &str) -> Option<&'a TokenAndSpan> {
-    self.get_first_token_after_with_text(node, keyword_text)
+  pub fn get_first_keyword_after(&self, node: &impl SourceRanged, keyword: TokenKind) -> Option<&'a TokenAndSpan> {
+    self.get_first_token_after_with_kind(node, keyword)
   }
 
   pub fn get_first_open_paren_before(&self, node: &impl SourceRanged) -> Option<&'a TokenAndSpan> {
@@ -105,8 +105,8 @@ impl<'a> TokenFinder<'a> {
   }
 
   #[inline]
-  fn get_first_token_after_with_text(&self, node: &impl SourceRanged, text: &str) -> Option<&'a TokenAndSpan> {
-    self.get_first_token_after(node, |token| token.text_fast(self.program) == text)
+  fn get_first_token_after_with_kind(&self, node: &impl SourceRanged, kind: TokenKind) -> Option<&'a TokenAndSpan> {
+    self.get_first_token_after(node, |token| token.kind == kind)
   }
 
   #[inline]

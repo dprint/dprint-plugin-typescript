@@ -68,23 +68,21 @@ pub fn get_flattened_bin_expr<'a>(node: BinExpr<'a>, context: &mut Context<'a>) 
 
   /// Locate the binary operator's leading token, immediately after the left
   /// operand. Most of the time this is just `get_first_operator_after` with
-  /// the operator's full text (e.g. `<=`), but a lexer may split multi-character
-  /// operators into separate tokens when the operator follows a TypeScript type
-  /// position. In that case this falls back to matching just the operator's
-  /// first character, which is always a single token whose start position is
-  /// what callers actually need (e.g. for `start_line_fast`).
+  /// the operator's token (e.g. `>=`), but the lexer splits the operators that
+  /// start with `>` into separate tokens when the operator follows a TypeScript
+  /// type position. In that case this falls back to matching the `>`, which is
+  /// a single token whose start position is what callers actually need (e.g.
+  /// for `start_line_fast`).
   fn find_operator_token_after<'a>(left: &impl SourceRanged, op: BinaryOp, context: &mut Context<'a>) -> &'a TokenAndSpan {
-    let op_text = op.as_str();
-    if let Some(tok) = context.token_finder.get_first_operator_after(left, op_text) {
+    if let Some(tok) = context.token_finder.get_first_operator_after(left, op.token_kind()) {
       return tok;
     }
-    if op_text.len() > 1 {
-      let first_char_text = &op_text[..1];
-      if let Some(tok) = context.token_finder.get_first_operator_after(left, first_char_text) {
-        return tok;
-      }
+    if op.as_str().starts_with('>')
+      && let Some(tok) = context.token_finder.get_first_operator_after(left, TokenKind::RAngle)
+    {
+      return tok;
     }
-    panic!("could not locate operator token for binary op `{op_text}`");
+    panic!("could not locate operator token for binary op `{}`", op.as_str());
   }
 
   fn is_expression_breakable(top_op: BinaryOp, op: BinaryOp) -> bool {

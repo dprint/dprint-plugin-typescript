@@ -12,7 +12,7 @@ pub fn get_flattened_assign_expr<'a>(node: &'a AssignmentExpression<'a>, context
   let mut items = BumpVec::new_in(context.arena.bump());
   let mut current_node = Some(node);
   while let Some(node) = current_node.take() {
-    let operator_token = context.token_finder.get_first_operator_after(&node.left, node.operator.as_str()).unwrap();
+    let operator_token = context.token_finder.get_first_operator_after(&node.left, TokenKind::Eq).unwrap();
     items.push(AssignExprItem {
       post_op: Some(operator_token),
       expr: (&node.left).into_node(),

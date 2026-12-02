@@ -343,7 +343,7 @@ pub(super) fn gen_decorators<'a>(decorators: &'a [Decorator<'a>], separator: Dec
 pub(super) fn gen_control_flow_separator<'a>(
   next_control_flow_position: NextControlFlowPosition,
   previous_node_block: &SourceRange,
-  token_text: &str,
+  keyword: TokenKind,
   previous_start_ln: Option<LineNumber>,
   previous_close_brace_condition_ref: Option<ConditionReference>,
   context: &mut Context<'a>,
@@ -376,7 +376,7 @@ pub(super) fn gen_control_flow_separator<'a>(
     }
     NextControlFlowPosition::NextLine => items.push_signal(Signal::NewLine),
     NextControlFlowPosition::Maintain => {
-      let token = context.token_finder.get_first_keyword_after(previous_node_block, token_text);
+      let token = context.token_finder.get_first_keyword_after(previous_node_block, keyword);
 
       if token.is_some() && node_helpers::is_first_node_on_line(&token.unwrap().range(), context.program) {
         items.push_signal(Signal::NewLine);

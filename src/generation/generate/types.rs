@@ -29,8 +29,8 @@ pub(super) fn gen_conditional_type<'a>(node: &'a TSConditionalType<'a>, context:
 
   let mut items = PrintItems::new(context.arena);
   let before_false_ln = LineNumber::new("beforeFalse");
-  let question_token = context.token_finder.get_first_operator_after(&node.extends_type, "?").unwrap();
-  let colon_token = context.token_finder.get_first_operator_after(&node.true_type, ":").unwrap();
+  let question_token = context.token_finder.get_first_operator_after(&node.extends_type, TokenKind::Question).unwrap();
+  let colon_token = context.token_finder.get_first_operator_after(&node.true_type, TokenKind::Colon).unwrap();
   let (question_position, colon_position) = get_operator_position(node, question_token, colon_token, context);
   // the false type keeps the indentation of a parent conditional type unless using nested indentation
   let is_false_type_indented = use_new_lines_for_nested_conditional || !is_parent_conditional_type;
@@ -1015,6 +1015,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
   let force_use_new_lines = get_force_use_new_lines(&node, context);
   let separator = if node.is_union { sc!("|") } else { sc!("&") };
   let trailing_separator = if node.is_union { sc!(" |") } else { sc!(" &") };
+  let separator_kind = get_separator_kind(&node);
 
   let indent_width = context.config.indent_width;
   let arena = context.arena;
@@ -1050,7 +1051,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
           if i == 0 {
             operator_position
           } else {
-            resolve_pair_position(&node, i, type_node, operator_position, separator.text, context)
+            resolve_pair_position(&node, i, type_node, operator_position, separator_kind, context)
           }
         })
         .collect_in(arena.bump());
@@ -1068,7 +1069,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
             node
               .types
               .first()
-              .and_then(|t| context.token_finder.get_previous_token_if_operator(&t.range(), separator.text))
+              .and_then(|t| context.token_finder.get_previous_token_if_operator(&t.range(), separator_kind))
               .is_some()
           }
         }
@@ -1083,7 +1084,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
         };
         // the comments on the same line as a separator at the end of the previous line are
         // generated with it, so only the ones on other lines are generated here for it
-        let separator_token = context.token_finder.get_previous_token_if_operator(&type_node.range(), separator.text);
+        let separator_token = context.token_finder.get_previous_token_if_operator(&type_node.range(), separator_kind);
         let lines_span = get_lines_span(type_node, separator_token, previous_end_line, context);
         previous_end_line = Some(lines_span.end_line);
         let start_lc = LineAndColumn::new("start");
@@ -1142,7 +1143,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
 
         let next_is_same_line = i + 1 < types_count && matches!(pair_positions[i + 1], OperatorPosition::SameLine);
         if next_is_same_line {
-          let next_separator_token = context.token_finder.get_previous_token_if_operator(&node.types[i + 1].range(), separator.text);
+          let next_separator_token = context.token_finder.get_previous_token_if_operator(&node.types[i + 1].range(), separator_kind);
           if let Some(next_separator_token) = next_separator_token {
             let comments = get_leading_comments_on_same_line(&next_separator_token.range(), context);
             let comment_items = gen_comments_same_line(comments, context);
@@ -1159,7 +1160,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
           // the comments after a separator at the end of this line stay on this line when
           // the separator moves to the start of the next line (ex. `A | // comment\nB`)
           let next_type = &node.types[i + 1];
-          let next_separator_token = context.token_finder.get_previous_token_if_operator(&next_type.range(), separator.text);
+          let next_separator_token = context.token_finder.get_previous_token_if_operator(&next_type.range(), separator_kind);
           if let Some(next_separator_token) = next_separator_token
             && next_separator_token.start_line_fast(context.program) < next_type.start_line_fast(context.program)
           {
@@ -1193,15 +1194,19 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
 
   return items;
 
+  fn get_separator_kind(node: &UnionOrIntersectionType) -> TokenKind {
+    if node.is_union { TokenKind::Pipe } else { TokenKind::Amp }
+  }
+
   /// Gets if a comment between the types is followed by a newline (a line comment or a block
   /// comment on its own lines), in which case the types can't be on a single line.
   fn has_comment_on_different_line<'a>(node: &UnionOrIntersectionType<'a>, context: &mut Context<'a>) -> bool {
-    let separator_text = if node.is_union { "|" } else { "&" };
+    let separator_kind = get_separator_kind(node);
     return node.types.iter().skip(1).any(|type_node| {
       has_own_line_comment_before(&type_node.range(), context)
         || context
           .token_finder
-          .get_previous_token_if_operator(&type_node.range(), separator_text)
+          .get_previous_token_if_operator(&type_node.range(), separator_kind)
           .is_some_and(|separator_token| has_own_line_comment_before(&separator_token.range(), context))
     });
 
@@ -1292,7 +1297,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
     i: usize,
     type_node: &TSType<'a>,
     operator_position: OperatorPosition,
-    separator_text: &str,
+    separator_kind: TokenKind,
     context: &mut Context<'a>,
   ) -> OperatorPosition {
     match operator_position {
@@ -1305,7 +1310,7 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
         if node.node.start_line_fast(context.program) == node.node.end_line_fast(context.program) {
           return OperatorPosition::NextLine;
         }
-        match context.token_finder.get_previous_token_if_operator(&type_node.range(), separator_text) {
+        match context.token_finder.get_previous_token_if_operator(&type_node.range(), separator_kind) {
           Some(sep_token) => {
             let prev_end_line = node.types[i - 1].end_line_fast(context.program);
             if prev_end_line == sep_token.start_line_fast(context.program) {
