@@ -227,7 +227,7 @@ impl Report {
 fn check_files(files: &[CorpusFile], config: &Configuration, check_tokens: bool) -> Report {
   let next_index = AtomicUsize::new(0);
   let report = Mutex::new(Report::default());
-  let thread_count = std::thread::available_parallelism().map(|count| count.get()).unwrap_or(4);
+  let thread_count = get_thread_count();
   std::thread::scope(|scope| {
     for _ in 0..thread_count {
       scope.spawn(|| {
@@ -468,6 +468,19 @@ fn has_checked_extension(path: &Path) -> bool {
   path.extension().is_some_and(|ext| EXTENSIONS.contains(&ext.to_string_lossy().as_ref()))
 }
 
+/// Gets the number of threads to use, which is the `DPRINT_TS_CORPUS_THREADS` environment variable
+/// when it's set (ex. to leave some cores free on a shared machine) and otherwise one per core.
+fn get_thread_count() -> usize {
+  match std::env::var("DPRINT_TS_CORPUS_THREADS") {
+    Ok(value) => value
+      .parse()
+      .ok()
+      .filter(|count| *count > 0)
+      .expect("Expected DPRINT_TS_CORPUS_THREADS to be a number above zero."),
+    Err(_) => std::thread::available_parallelism().map(|count| count.get()).unwrap_or(4),
+  }
+}
+
 /// Reduces the files that change when formatted again to small snippets that still do.
 mod reduce {
   use std::collections::BTreeMap;
@@ -532,7 +545,7 @@ mod reduce {
     let done_count = AtomicUsize::new(0);
     // the distinct snippets along with the files they came from
     let snippets = Mutex::new(BTreeMap::<(String, String), Vec<String>>::new());
-    let thread_count = std::thread::available_parallelism().map(|count| count.get()).unwrap_or(4);
+    let thread_count = super::get_thread_count();
     std::thread::scope(|scope| {
       for _ in 0..thread_count {
         scope.spawn(|| {
