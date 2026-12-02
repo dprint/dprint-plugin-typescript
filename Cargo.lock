@@ -210,7 +210,7 @@ dependencies = [
 [[package]]
 name = "dprint-core"
 version = "0.78.0"
-source = "git+https://github.com/dprint/dprint?branch=perf-core-conditional-indent-signals#db2b8d42bfd77e69d3f3bc30fd6c6374c83e6edf"
+source = "git+https://github.com/dprint/dprint?rev=142be39773fb9b834e3b021b29f58c2659a0791b#142be39773fb9b834e3b021b29f58c2659a0791b"
 dependencies = [
  "bumpalo",
  "hashbrown 0.15.5",

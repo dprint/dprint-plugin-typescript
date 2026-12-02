@@ -65,4 +65,4 @@ serde_json = { version = "1.0" }
 
 [patch.crates-io]
 # todo: remove once dprint-core is released with these changes
-dprint-core = { git = "https://github.com/dprint/dprint", branch = "perf-core-conditional-indent-signals" }
+dprint-core = { git = "https://github.com/dprint/dprint", rev = "142be39773fb9b834e3b021b29f58c2659a0791b" }
