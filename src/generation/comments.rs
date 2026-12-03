@@ -1,9 +1,6 @@
-use dprint_core::formatting::bumpalo;
-use dprint_core::formatting::bumpalo::Bump;
-
-use super::context::BumpVec;
 use crate::ast::*;
 
+#[derive(Clone)]
 pub struct CommentTracker<'a> {
   program: ProgramInfo<'a>,
   tokens: &'a [TokenAndSpan],
@@ -17,6 +14,11 @@ impl<'a> CommentTracker<'a> {
       tokens: program.tokens(),
       token_index: 0,
     }
+  }
+
+  /// Continues from where the other tracker is (ex. one that was used for a chunk of the program).
+  pub fn continue_from(&mut self, other: &CommentTracker) {
+    self.token_index = other.token_index;
   }
 
   /// Gets the leading comments and all previously unhandled comments.
@@ -82,32 +84,34 @@ impl<'a> CommentTracker<'a> {
 }
 
 /// The comments that were already generated, stored as a bit per comment in the program.
-pub struct HandledComments<'a> {
-  words: BumpVec<'a, u64>,
+///
+/// This is kept for the whole program rather than in the arena, since the arena of a chunk
+/// of the program is reset once the chunk is printed.
+#[derive(Default)]
+pub struct HandledComments {
+  words: Vec<u64>,
 }
 
-impl<'a> HandledComments<'a> {
-  pub fn new_in(program: ProgramInfo<'a>, bump: &'a Bump) -> HandledComments<'a> {
+impl HandledComments {
+  pub fn new(program: ProgramInfo) -> HandledComments {
     let words_len = program.comment_container().len().div_ceil(64);
-    HandledComments {
-      words: bumpalo::vec![in bump; 0; words_len],
-    }
+    HandledComments { words: vec![0; words_len] }
   }
 
   #[inline]
-  pub fn contains(&self, comment: &Comment<'a>) -> bool {
+  pub fn contains(&self, comment: &Comment) -> bool {
     let (word_index, mask) = get_word_index_and_mask(comment);
     self.words[word_index] & mask != 0
   }
 
   #[inline]
-  pub fn insert(&mut self, comment: &Comment<'a>) {
+  pub fn insert(&mut self, comment: &Comment) {
     let (word_index, mask) = get_word_index_and_mask(comment);
     self.words[word_index] |= mask;
   }
 
   #[inline]
-  pub fn remove(&mut self, comment: &Comment<'a>) {
+  pub fn remove(&mut self, comment: &Comment) {
     let (word_index, mask) = get_word_index_and_mask(comment);
     self.words[word_index] &= !mask;
   }

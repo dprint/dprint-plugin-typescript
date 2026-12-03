@@ -35,6 +35,8 @@ pub use format_text::FormatTextOptions;
 pub use format_text::format_parsed_source;
 pub use format_text::format_program;
 pub use format_text::format_text;
+#[doc(hidden)]
+pub use generation::with_streaming_chunk_len;
 
 #[cfg(feature = "tracing")]
 pub use format_text::trace_file;

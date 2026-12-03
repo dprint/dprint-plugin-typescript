@@ -29,6 +29,7 @@ mod helpers;
 mod helpers2;
 mod interface_jsx;
 mod statements;
+mod stream;
 mod types;
 
 use class::*;
@@ -42,6 +43,7 @@ use helpers::gen_separated_values;
 use helpers2::*;
 use interface_jsx::*;
 use statements::*;
+use stream::*;
 use types::*;
 
 pub(crate) use comments::detached_preamble_len;
@@ -50,12 +52,28 @@ pub(crate) use helpers::get_semicolon_on_later_line;
 pub(crate) use helpers::get_stmt_group_kind;
 pub(crate) use helpers::get_stmt_range_with_decorators;
 pub(crate) use statements::IfChainBranch;
+pub(crate) use stream::StreamedList;
+pub(crate) use stream::Streaming;
+pub(crate) use stream::format_streamed;
+pub use stream::with_streaming_chunk_len;
 
 pub fn generate<'a>(
   arena: &'a Arena,
   program: ProgramInfo<'a>,
   config: &'a Configuration,
   external_formatter: Option<&'a ExternalFormatter<'a>>,
+) -> crate::Result<PrintItems<'a>> {
+  generate_with_streaming(arena, program, config, external_formatter, None)
+}
+
+/// Generates the print items, with the statements of the large lists generated and printed
+/// a chunk at a time when streaming (see [`format_streamed`]).
+fn generate_with_streaming<'a>(
+  arena: &'a Arena,
+  program: ProgramInfo<'a>,
+  config: &'a Configuration,
+  external_formatter: Option<&'a ExternalFormatter<'a>>,
+  streaming: Option<&'a Streaming<'a>>,
 ) -> crate::Result<PrintItems<'a>> {
   // the parser doesn't always report an error for a decorator where one isn't allowed
   if let Some(token) = program.dropped_decorator_token() {
@@ -64,6 +82,7 @@ pub fn generate<'a>(
 
   let program_node = program.node();
   let mut context = Context::new(arena, program_node, program, config, external_formatter);
+  context.streaming = streaming;
   let mut items = gen_node(program_node, &mut context);
   items.push_condition(if_true(
     "endOfFileNewLine",
@@ -76,7 +95,7 @@ pub fn generate<'a>(
   #[cfg(debug_assertions)]
   context.assert_end_of_file_state();
 
-  if let Some(diagnostic) = context.diagnostics.pop() {
+  if let Some(diagnostic) = context.program_state.diagnostics.pop() {
     return Err(diagnostic.message.into());
   }
 
@@ -452,7 +471,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   #[cfg(debug_assertions)]
   fn assert_generated_in_order<'a>(node: Node, context: &mut Context<'a>) {
     let node_pos = node.start();
-    if context.last_generated_node_pos > node_pos {
+    if context.program_state.last_generated_node_pos > node_pos {
       // When this panic happens it means that a node with a start further
       // along in the file has been generated before this current node. When
       // that occurs, comments that this node "owns" might have been shifted
@@ -470,7 +489,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       //    ensure the nodes are being generated in order.
       panic!("Debug panic! Node comments retrieved out of order!");
     }
-    context.last_generated_node_pos = node_pos;
+    context.program_state.last_generated_node_pos = node_pos;
   }
 }
 

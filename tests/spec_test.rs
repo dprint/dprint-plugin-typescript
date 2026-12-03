@@ -125,6 +125,13 @@ fn format_sql(text: &str, config: &Configuration) -> Result<Option<String>> {
 
 fn main() {
   //debug_here!();
+  run_all_specs(false);
+  // formats the specs again with every list of statements that can be streamed generated and
+  // printed a chunk for each statement, like the statements of large files are
+  run_all_specs(true);
+}
+
+fn run_all_specs(streaming: bool) {
   let global_config = GlobalConfiguration {
     // for the tests only because a higher indent width increases the likelihood of problems
     indent_width: Some(4),
@@ -162,10 +169,11 @@ fn main() {
           arena_pool: Some(&arena_pool),
           allocator_pool: Some(&allocator_pool),
         };
-        let result = match range {
+        let format = move || match range {
           Some(range) => format_text_range(options, range),
           None => format_text(options),
         };
+        let result = if streaming { with_streaming_chunk_len(0, format) } else { format() };
         match result {
           Err(err) if expect_error => Ok(Some(format!("{err}\n"))),
           Ok(_) if expect_error => Err("Expected formatting to error, but it didn't.".into()),

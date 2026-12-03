@@ -1,5 +1,6 @@
 use crate::ast::*;
 
+#[derive(Clone, Copy)]
 pub struct TokenFinder<'a> {
   program: ProgramInfo<'a>,
 }

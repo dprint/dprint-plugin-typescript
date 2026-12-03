@@ -52,6 +52,10 @@ pub(crate) struct GenerateDiagnostic {
 /// A vector allocated in the arena.
 pub type BumpVec<'a, T> = dprint_core::formatting::bumpalo::collections::Vec<'a, T>;
 
+/// The state for generating the print items of a program.
+///
+/// The program can be generated in chunks that each have a context of their own with a shorter
+/// lifetime (see [`Context::start_chunk`]).
 pub struct Context<'a> {
   /// The arena the print items are allocated in.
   pub arena: &'a Arena,
@@ -64,7 +68,6 @@ pub struct Context<'a> {
   pub parent_stack: Stack<Node<'a>>,
   /// Stores whether the parent requires all properties have consistent quoting.
   consistent_quote_props_stack: Stack<bool>,
-  handled_comments: HandledComments<'a>,
   /// Whether the file text contains the ignore node comment text anywhere. When it doesn't,
   /// which is nearly always, no comment can be an ignore comment so the checks are skipped.
   pub has_ignore_node_comment_text: bool,
@@ -102,11 +105,23 @@ pub struct Context<'a> {
   /// The start of an assignment target within a destructuring assignment whose parens are
   /// being generated (ex. `a.b` in `[(a.b)] = c`).
   pub destructuring_target_in_parens_start: Option<SourcePos>,
+  pub program_state: ProgramState,
+  pub resolved_import_groups: Option<&'a crate::generation::imports::resolved::ResolvedGroups>,
+  /// The state for generating the statements of large lists a chunk at a time, when streaming.
+  pub streaming: Option<&'a Streaming<'a>>,
+  /// The statements the chunk being generated is in, when generating them a chunk at a time.
+  pub streamed_list: Option<StreamedList<'a>>,
+}
+
+/// The state for generating the whole program, which the context of a chunk of the program
+/// takes and gives back (see [`Context::start_chunk`]).
+#[derive(Default)]
+pub struct ProgramState {
+  handled_comments: HandledComments,
+  pub diagnostics: Vec<GenerateDiagnostic>,
   /// Used for ensuring nodes are parsed in order.
   #[cfg(debug_assertions)]
   pub last_generated_node_pos: SourcePos,
-  pub diagnostics: Vec<GenerateDiagnostic>,
-  pub resolved_import_groups: Option<&'a crate::generation::imports::resolved::ResolvedGroups>,
 }
 
 impl<'a> Context<'a> {
@@ -141,7 +156,6 @@ impl<'a> Context<'a> {
       current_node,
       parent_stack: Default::default(),
       consistent_quote_props_stack: Default::default(),
-      handled_comments: HandledComments::new_in(program, arena.bump()),
       has_ignore_node_comment_text: memchr::memmem::find(program.text().as_bytes(), config.ignore_node_comment_text.as_bytes()).is_some(),
       stored_ln_ranges: FxHashMap::default(),
       stored_lsil: FxHashMap::default(),
@@ -161,11 +175,69 @@ impl<'a> Context<'a> {
       nested_bin_expr_extra_indent: None,
       prefer_single_line_value_start: None,
       destructuring_target_in_parens_start: None,
-      #[cfg(debug_assertions)]
-      last_generated_node_pos: SourcePos::START,
-      diagnostics: Vec::new(),
+      program_state: ProgramState {
+        handled_comments: HandledComments::new(program),
+        diagnostics: Vec::new(),
+        #[cfg(debug_assertions)]
+        last_generated_node_pos: SourcePos::START,
+      },
       resolved_import_groups: config.module_import_groups_cache.get_or_compile(config),
+      streaming: None,
+      streamed_list: None,
     }
+  }
+
+  /// Creates the context for generating a chunk of the program in its own arena, which takes
+  /// the state for the whole program until it's given back with [`Context::finish_chunk`].
+  ///
+  /// The state of the chunk starts out without what refers to print items, infos or conditions,
+  /// since those can't be used in another chunk.
+  pub fn start_chunk<'c>(&mut self, arena: &'c Arena, list: StreamedList<'a>) -> Context<'c>
+  where
+    'a: 'c,
+  {
+    Context {
+      // the state for the whole program
+      program: self.program,
+      config: self.config,
+      comments: self.comments.clone(),
+      external_formatter: self.external_formatter,
+      token_finder: self.token_finder,
+      has_ignore_node_comment_text: self.has_ignore_node_comment_text,
+      program_state: std::mem::take(&mut self.program_state),
+      resolved_import_groups: self.resolved_import_groups,
+      streaming: self.streaming,
+      // the state for the chunk
+      arena,
+      current_node: self.current_node,
+      parent_stack: self.parent_stack.clone(),
+      consistent_quote_props_stack: self.consistent_quote_props_stack.clone(),
+      stored_ln_ranges: FxHashMap::default(),
+      stored_lsil: FxHashMap::default(),
+      stored_ln: FxHashMap::default(),
+      stored_il: FxHashMap::default(),
+      skip_iife_body_indent: self.skip_iife_body_indent,
+      tpl_class_names_sort_options: self.tpl_class_names_sort_options,
+      allow_blank_lines_in_list: self.allow_blank_lines_in_list,
+      force_blank_line_in_list: self.force_blank_line_in_list,
+      end_statement_or_member_lns: Default::default(),
+      before_comments_start_info_stack: Default::default(),
+      if_chain_branch: None,
+      expr_stmt_single_line_parent_brace_ref: None,
+      assignment_paren_end_ln: None,
+      assignment_curried_arrow_end_ln: None,
+      assignment_arrow_array_body_start: self.assignment_arrow_array_body_start,
+      nested_bin_expr_extra_indent: None,
+      prefer_single_line_value_start: self.prefer_single_line_value_start,
+      destructuring_target_in_parens_start: self.destructuring_target_in_parens_start,
+      streamed_list: Some(list),
+    }
+  }
+
+  /// Takes back the state for the whole program from the context of a chunk.
+  pub fn finish_chunk(&mut self, chunk: Context) {
+    self.comments.continue_from(&chunk.comments);
+    self.program_state = chunk.program_state;
   }
 
   /// Whether the file was parsed with jsx enabled, which makes `<T>() => {}`
@@ -186,15 +258,15 @@ impl<'a> Context<'a> {
   }
 
   pub fn has_handled_comment(&self, comment: &Comment<'a>) -> bool {
-    self.handled_comments.contains(comment)
+    self.program_state.handled_comments.contains(comment)
   }
 
   pub fn mark_comment_handled(&mut self, comment: &Comment<'a>) {
-    self.handled_comments.insert(comment);
+    self.program_state.handled_comments.insert(comment);
   }
 
   pub fn unmark_comment_handled(&mut self, comment: &Comment<'a>) {
-    self.handled_comments.remove(comment);
+    self.program_state.handled_comments.remove(comment);
   }
 
   pub fn store_info_range_for_node(&mut self, node: &impl SourceRanged, lns: (LineNumber, LineNumber)) {
