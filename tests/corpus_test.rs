@@ -375,7 +375,7 @@ fn format(path: &Path, text: String, config: &Configuration) -> Option<String> {
     text: text.clone().into(),
     config,
     external_formatter: None,
-    arena_pool: None,
+    arena_pool: &dprint_core::formatting::ArenaPool::new(),
     allocator_pool: None,
   });
   match result {

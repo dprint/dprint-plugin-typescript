@@ -122,7 +122,7 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
       text: file_text.into(),
       config: request.config,
       external_formatter: Some(&external_formatter),
-      arena_pool: Some(request.arena_pool),
+      arena_pool: request.arena_pool,
       allocator_pool: Some(&self.allocator_pool),
     };
     let result = match request.range {

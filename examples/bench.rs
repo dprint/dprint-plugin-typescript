@@ -256,7 +256,7 @@ impl Formatter {
       text: file.text.clone(),
       config: &self.config,
       external_formatter: None,
-      arena_pool: Some(&self.arena_pool),
+      arena_pool: &self.arena_pool,
       allocator_pool: Some(&self.allocator_pool),
     })
     .map_err(|err| err.to_string())
@@ -289,7 +289,7 @@ impl Formatter {
         source: &source,
         config: &self.config,
         external_formatter: None,
-        arena_pool: Some(&self.arena_pool),
+        arena_pool: &self.arena_pool,
       })
       .unwrap();
       parse_ms += (parsed - start).as_secs_f64() * 1000.0;

@@ -942,7 +942,7 @@ mod test {
       text: text.into(),
       config: &config,
       external_formatter: None,
-      arena_pool: None,
+      arena_pool: &dprint_core::formatting::ArenaPool::new(),
       allocator_pool: None,
     });
     result.unwrap().unwrap_or_else(|| text.to_string())

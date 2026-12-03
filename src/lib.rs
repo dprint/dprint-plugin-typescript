@@ -27,6 +27,8 @@ pub use parsing::is_unsupported_syntax_error;
 /// Result type used throughout the crate.
 pub(crate) type Result<T> = std::result::Result<T, FormatError>;
 
+/// The pool of the memory to format with, which is required for formatting.
+pub use dprint_core::formatting::ArenaPool;
 pub use format_range::format_text_range;
 pub use format_text::ExternalFormatter;
 pub use format_text::FormatParsedSourceOptions;

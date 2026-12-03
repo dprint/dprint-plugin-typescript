@@ -166,7 +166,7 @@ fn run_all_specs(streaming: bool) {
           text: file_text.into(),
           config: &config_result.config,
           external_formatter: Some(&external_formatter),
-          arena_pool: Some(&arena_pool),
+          arena_pool: &arena_pool,
           allocator_pool: Some(&allocator_pool),
         };
         let format = move || match range {
