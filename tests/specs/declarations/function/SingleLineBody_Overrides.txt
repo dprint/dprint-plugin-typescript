@@ -1,0 +1,26 @@
+~~ singleLineBody: maintain, functionDeclaration.singleLineBody: never, setAccessor.singleLineBody: never ~~
+== should use the configuration for the kind of function ==
+function read() { return 1; }
+const readAgain = function() { return 2; };
+const arrow = () => { return 3; };
+class Box {
+    constructor() { this.x = 1; }
+    method() { return this.x; }
+    get value() { return this.x; }
+    set value(x: number) { this.x = x; }
+}
+
+[expect]
+function read() {
+    return 1;
+}
+const readAgain = function() { return 2; };
+const arrow = () => { return 3; };
+class Box {
+    constructor() { this.x = 1; }
+    method() { return this.x; }
+    get value() { return this.x; }
+    set value(x: number) {
+        this.x = x;
+    }
+}

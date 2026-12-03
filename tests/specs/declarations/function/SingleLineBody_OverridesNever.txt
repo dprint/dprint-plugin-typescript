@@ -1,0 +1,18 @@
+~~ getAccessor.singleLineBody: maintain ~~
+== should only keep the kinds of functions configured to on one line ==
+function read() { return 1; }
+const object = {
+    get value() { return this.x; },
+    method() { return this.x; },
+};
+
+[expect]
+function read() {
+    return 1;
+}
+const object = {
+    get value() { return this.x; },
+    method() {
+        return this.x;
+    },
+};

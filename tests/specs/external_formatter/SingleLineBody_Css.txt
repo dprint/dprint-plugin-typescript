@@ -1,4 +1,4 @@
-~~ functionBody.maintainSingleLine: true, allowLostTokens: true ~~
+~~ singleLineBody: maintain, allowLostTokens: true ~~
 == should expand a getter when formatting its tagged template introduces newlines ==
 class Box {
     get styles() { return css`:host{color:red}`; }

@@ -972,21 +972,21 @@ pub(super) fn get_function_body_block_padding<'a>(node: &'a FunctionBody<'a>, co
   get_function_body_owner_block_padding(get_function_body_owner(node, context.program), context.config)
 }
 
-/// Gets if the function body is kept on one line (see `functionBody.maintainSingleLine`), which
+/// Gets if the function body is kept on one line (see `singleLineBody`), which
 /// is when it's written on one line, unless the brace or block padding put it on several lines.
 pub(super) fn is_single_line_function_body<'a>(node: &'a FunctionBody<'a>, context: &Context<'a>) -> bool {
   let config = &context.config;
   let program = context.program;
-  if !config.function_body_maintain_single_line || node.start_line_fast(program) != node.end_line_fast(program) {
+  let owner = get_function_body_owner(node, program);
+  if get_function_body_owner_single_line_body(owner, config) == SingleLineBody::Never
+    || get_function_body_owner_block_padding(owner, config) == BlockPadding::Always
+    || node.start_line_fast(program) != node.end_line_fast(program)
+  {
     return false;
   }
   let statement_count = node.directives.len() + node.statements.iter().filter(|stmt| !matches!(stmt, Statement::EmptyStatement(_))).count();
   // with ASI, the newline between statements may be what separates them
   if statement_count == 0 || !config.semicolons.is_true() && statement_count > 1 {
-    return false;
-  }
-  let owner = get_function_body_owner(node, program);
-  if get_function_body_owner_block_padding(owner, config) == BlockPadding::Always {
     return false;
   }
   let is_brace_on_same_line = match get_function_body_owner_brace_position(owner, config) {
@@ -1048,6 +1048,19 @@ fn get_function_body_owner<'a>(node: &'a FunctionBody<'a>, program: ProgramInfo<
     }
     Some(Node::ArrowFunctionExpression(_)) => FunctionBodyOwner::ArrowFunction,
     _ => FunctionBodyOwner::Other,
+  }
+}
+
+fn get_function_body_owner_single_line_body(owner: FunctionBodyOwner, config: &Configuration) -> SingleLineBody {
+  match owner {
+    FunctionBodyOwner::ArrowFunction => config.arrow_function_single_line_body,
+    FunctionBodyOwner::Constructor => config.constructor_single_line_body,
+    FunctionBodyOwner::FunctionDeclaration => config.function_declaration_single_line_body,
+    FunctionBodyOwner::FunctionExpression => config.function_expression_single_line_body,
+    FunctionBodyOwner::GetAccessor => config.get_accessor_single_line_body,
+    FunctionBodyOwner::Method => config.method_single_line_body,
+    FunctionBodyOwner::SetAccessor => config.set_accessor_single_line_body,
+    FunctionBodyOwner::Other => config.single_line_body,
   }
 }
 

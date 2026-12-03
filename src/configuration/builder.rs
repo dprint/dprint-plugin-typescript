@@ -265,6 +265,15 @@ impl ConfigurationBuilder {
     self.insert("blockPadding", value.to_string().into())
   }
 
+  /// Whether to keep a function body that's written on one line on one line when it fits.
+  /// This includes methods, getters, setters, and arrow functions with a block body.
+  /// A body whose open brace goes on the next line is expanded, and with ASI only a body
+  /// with one statement stays on one line.
+  ///
+  /// Default: `SingleLineBody::Never`
+  pub fn single_line_body(&mut self, value: SingleLineBody) -> &mut Self {
+    self.insert("singleLineBody", value.to_string().into())
+  }
   /// How to separate the members of classes, enums, interfaces, and type literals.
   ///
   /// Default: `MemberSpacing::Maintain`
@@ -390,14 +399,6 @@ impl ConfigurationBuilder {
   /// * `false` - Ex. `for(const value of myArray)` or `for await(const value of myArray)`
   pub fn for_of_statement_space_after_for_keyword(&mut self, value: bool) -> &mut Self {
     self.insert("forOfStatement.spaceAfterForKeyword", value.into())
-  }
-
-  /// Whether to maintain a function body written on one line when it fits (default: `false`).
-  /// This includes methods, getters, setters, and arrow functions with a block body.
-  /// A body whose open brace goes on the next line is expanded, and with ASI only a body
-  /// with one statement stays on one line.
-  pub fn function_body_maintain_single_line(&mut self, value: bool) -> &mut Self {
-    self.insert("functionBody.maintainSingleLine", value.into())
   }
 
   /// Whether to add a space before the parentheses of a function declaration.
@@ -1122,6 +1123,36 @@ impl ConfigurationBuilder {
     self.insert("typeLiteral.memberSpacing", value.to_string().into())
   }
 
+  /* single line body */
+
+  pub fn arrow_function_single_line_body(&mut self, value: SingleLineBody) -> &mut Self {
+    self.insert("arrowFunction.singleLineBody", value.to_string().into())
+  }
+
+  pub fn constructor_single_line_body(&mut self, value: SingleLineBody) -> &mut Self {
+    self.insert("constructor.singleLineBody", value.to_string().into())
+  }
+
+  pub fn function_declaration_single_line_body(&mut self, value: SingleLineBody) -> &mut Self {
+    self.insert("functionDeclaration.singleLineBody", value.to_string().into())
+  }
+
+  pub fn function_expression_single_line_body(&mut self, value: SingleLineBody) -> &mut Self {
+    self.insert("functionExpression.singleLineBody", value.to_string().into())
+  }
+
+  pub fn get_accessor_single_line_body(&mut self, value: SingleLineBody) -> &mut Self {
+    self.insert("getAccessor.singleLineBody", value.to_string().into())
+  }
+
+  pub fn method_single_line_body(&mut self, value: SingleLineBody) -> &mut Self {
+    self.insert("method.singleLineBody", value.to_string().into())
+  }
+
+  pub fn set_accessor_single_line_body(&mut self, value: SingleLineBody) -> &mut Self {
+    self.insert("setAccessor.singleLineBody", value.to_string().into())
+  }
+
   /* block padding */
 
   pub fn class_declaration_block_padding(&mut self, value: BlockPadding) -> &mut Self {
@@ -1571,6 +1602,14 @@ mod tests {
       .file_indent_level(1)
       .max_blank_lines(2)
       .block_padding(BlockPadding::Maintain)
+      .single_line_body(SingleLineBody::Maintain)
+      .arrow_function_single_line_body(SingleLineBody::Maintain)
+      .constructor_single_line_body(SingleLineBody::Maintain)
+      .function_declaration_single_line_body(SingleLineBody::Maintain)
+      .function_expression_single_line_body(SingleLineBody::Maintain)
+      .get_accessor_single_line_body(SingleLineBody::Maintain)
+      .method_single_line_body(SingleLineBody::Maintain)
+      .set_accessor_single_line_body(SingleLineBody::Maintain)
       .member_spacing(MemberSpacing::Maintain)
       .use_braces(UseBraces::WhenNotSingleLine)
       .quote_props(QuoteProps::AsNeeded)
@@ -1806,7 +1845,7 @@ mod tests {
       .with_statement_space_around(true);
 
     let inner_config = config.get_inner_config();
-    assert_eq!(inner_config.len(), 240);
+    assert_eq!(inner_config.len(), 248);
     let diagnostics = resolve_config(inner_config, &Default::default()).diagnostics;
     assert_eq!(diagnostics.len(), 0);
   }

@@ -56,6 +56,14 @@ pub fn resolve_config(config: ConfigKeyMap, global_config: &GlobalConfiguration)
   let use_braces = get_value(&mut config, "useBraces", UseBraces::WhenNotSingleLine, &mut diagnostics);
   let prefer_hanging = get_value(&mut config, "preferHanging", false, &mut diagnostics);
   let block_padding = get_value(&mut config, "blockPadding", BlockPadding::Remove, &mut diagnostics);
+  // `functionBody.maintainSingleLine` was released before being replaced by `singleLineBody`, so it's still accepted
+  // todo: remove `functionBody.maintainSingleLine` in the next minor release (0.104.0)
+  let single_line_body_default = if get_value(&mut config, "functionBody.maintainSingleLine", false, &mut diagnostics) {
+    SingleLineBody::Maintain
+  } else {
+    SingleLineBody::Never
+  };
+  let single_line_body = get_value(&mut config, "singleLineBody", single_line_body_default, &mut diagnostics);
   let member_spacing = get_value(&mut config, "memberSpacing", MemberSpacing::Maintain, &mut diagnostics);
   let prefer_hanging_granular = if prefer_hanging { PreferHanging::Always } else { PreferHanging::Never };
   let prefer_single_line_nullable = get_nullable_value(&mut config, "preferSingleLine", &mut diagnostics);
@@ -217,6 +225,15 @@ pub fn resolve_config(config: ConfigKeyMap, global_config: &GlobalConfiguration)
     interface_declaration_member_spacing: get_value(&mut config, "interfaceDeclaration.memberSpacing", member_spacing, &mut diagnostics),
     type_literal_member_spacing: get_value(&mut config, "typeLiteral.memberSpacing", member_spacing, &mut diagnostics),
     /* block padding */
+    /* single line body */
+    single_line_body,
+    arrow_function_single_line_body: get_value(&mut config, "arrowFunction.singleLineBody", single_line_body, &mut diagnostics),
+    constructor_single_line_body: get_value(&mut config, "constructor.singleLineBody", single_line_body, &mut diagnostics),
+    function_declaration_single_line_body: get_value(&mut config, "functionDeclaration.singleLineBody", single_line_body, &mut diagnostics),
+    function_expression_single_line_body: get_value(&mut config, "functionExpression.singleLineBody", single_line_body, &mut diagnostics),
+    get_accessor_single_line_body: get_value(&mut config, "getAccessor.singleLineBody", single_line_body, &mut diagnostics),
+    method_single_line_body: get_value(&mut config, "method.singleLineBody", single_line_body, &mut diagnostics),
+    set_accessor_single_line_body: get_value(&mut config, "setAccessor.singleLineBody", single_line_body, &mut diagnostics),
     block_padding,
     class_declaration_block_padding: get_value(&mut config, "classDeclaration.blockPadding", block_padding, &mut diagnostics),
     class_expression_block_padding: get_value(&mut config, "classExpression.blockPadding", block_padding, &mut diagnostics),
@@ -377,7 +394,6 @@ pub fn resolve_config(config: ConfigKeyMap, global_config: &GlobalConfiguration)
       space_after_control_flow_keyword,
       &mut diagnostics,
     ),
-    function_body_maintain_single_line: get_value(&mut config, "functionBody.maintainSingleLine", false, &mut diagnostics),
     function_declaration_space_before_parentheses: get_value(&mut config, "functionDeclaration.spaceBeforeParentheses", false, &mut diagnostics),
     function_expression_space_before_parentheses: get_value(&mut config, "functionExpression.spaceBeforeParentheses", false, &mut diagnostics),
     function_expression_space_after_function_keyword: get_value(&mut config, "functionExpression.spaceAfterFunctionKeyword", false, &mut diagnostics),
@@ -1240,6 +1256,27 @@ mod tests {
         "{value}"
       );
     }
+  }
+
+  #[test]
+  fn handle_function_body_maintain_single_line() {
+    let mut config = ConfigKeyMap::new();
+    config.insert(String::from("functionBody.maintainSingleLine"), ConfigKeyValue::from_bool(true));
+    config.insert(String::from("method.singleLineBody"), ConfigKeyValue::from_str("never"));
+    let result = resolve_config(config, &GlobalConfiguration::default());
+    assert!(result.diagnostics.is_empty());
+    assert!(result.config.single_line_body == SingleLineBody::Maintain);
+    assert!(result.config.get_accessor_single_line_body == SingleLineBody::Maintain);
+    assert!(result.config.method_single_line_body == SingleLineBody::Never);
+
+    // the new key wins
+    let mut config = ConfigKeyMap::new();
+    config.insert(String::from("functionBody.maintainSingleLine"), ConfigKeyValue::from_bool(true));
+    config.insert(String::from("singleLineBody"), ConfigKeyValue::from_str("never"));
+    let result = resolve_config(config, &GlobalConfiguration::default());
+    assert!(result.diagnostics.is_empty());
+    assert!(result.config.single_line_body == SingleLineBody::Never);
+    assert!(result.config.get_accessor_single_line_body == SingleLineBody::Never);
   }
 
   #[test]

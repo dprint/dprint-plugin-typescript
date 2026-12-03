@@ -43,6 +43,7 @@
         "singleBodyPosition",
         "nextControlFlowPosition",
         "blockPadding",
+        "singleLineBody",
         "memberSpacing"
       ]
     },
@@ -64,7 +65,6 @@
         "conditionalExpression.useNestedIndentation",
         "conditionalType.useNestedIndentation",
         "decorators.position",
-        "functionBody.maintainSingleLine",
         "functionExpression.flatIife"
       ]
     },
@@ -857,6 +857,18 @@
         "description": "Forces a blank line at the start and end of a block that isn't empty."
       }]
     },
+    "singleLineBody": {
+      "description": "Whether to keep a function body that's written on one line on one line when it fits. Includes methods, getters, setters, and arrow functions with a block body. A multi-line body stays multi-line, as does a body whose open brace goes on the next line. With `semicolons: asi`, only a body with one statement stays on one line.",
+      "type": "string",
+      "default": "never",
+      "oneOf": [{
+        "const": "never",
+        "description": "Puts the statements of a body on their own lines."
+      }, {
+        "const": "maintain",
+        "description": "Maintains a body written on one line when it fits."
+      }]
+    },
     "typeLiteral.separatorKind": {
       "description": "The kind of separator to use in type literals.",
       "type": "string",
@@ -1148,11 +1160,6 @@
         "const": false,
         "description": "Ex. `function<T>()`"
       }]
-    },
-    "functionBody.maintainSingleLine": {
-      "description": "Whether to maintain a function body written on one line when it fits. Includes methods, getters, setters, and arrow functions with a block body. A multi-line body stays multi-line, as does a body whose open brace goes on the next line. With `semicolons: asi`, only a body with one statement stays on one line.",
-      "type": "boolean",
-      "default": false
     },
     "functionExpression.flatIife": {
       "description": "Whether to skip indenting the body of a function expression used in an IIFE.",
@@ -1909,8 +1916,8 @@
     "forStatement.spaceAfterSemicolons": {
       "$ref": "#/definitions/forStatement.spaceAfterSemicolons"
     },
-    "functionBody.maintainSingleLine": {
-      "$ref": "#/definitions/functionBody.maintainSingleLine",
+    "singleLineBody": {
+      "$ref": "#/definitions/singleLineBody",
       "x-example": {
         "input": [
           "class Counter {",
@@ -2145,6 +2152,34 @@
     "arrowFunction.bracePosition": {
       "$ref": "#/definitions/bracePosition",
       "x-overrides": "bracePosition"
+    },
+    "arrowFunction.singleLineBody": {
+      "$ref": "#/definitions/singleLineBody",
+      "x-overrides": "singleLineBody"
+    },
+    "constructor.singleLineBody": {
+      "$ref": "#/definitions/singleLineBody",
+      "x-overrides": "singleLineBody"
+    },
+    "functionDeclaration.singleLineBody": {
+      "$ref": "#/definitions/singleLineBody",
+      "x-overrides": "singleLineBody"
+    },
+    "functionExpression.singleLineBody": {
+      "$ref": "#/definitions/singleLineBody",
+      "x-overrides": "singleLineBody"
+    },
+    "getAccessor.singleLineBody": {
+      "$ref": "#/definitions/singleLineBody",
+      "x-overrides": "singleLineBody"
+    },
+    "method.singleLineBody": {
+      "$ref": "#/definitions/singleLineBody",
+      "x-overrides": "singleLineBody"
+    },
+    "setAccessor.singleLineBody": {
+      "$ref": "#/definitions/singleLineBody",
+      "x-overrides": "singleLineBody"
     },
     "classDeclaration.blockPadding": {
       "$ref": "#/definitions/blockPadding",

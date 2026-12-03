@@ -130,6 +130,18 @@ pub enum BlockPadding {
 
 generate_str_to_from![BlockPadding, [Remove, "remove"], [Maintain, "maintain"], [Always, "always"]];
 
+/// Whether to keep a function body that's written on one line on one line.
+#[derive(Clone, PartialEq, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SingleLineBody {
+  /// Puts the statements of a body on their own lines.
+  Never,
+  /// Maintains a body written on one line when it fits.
+  Maintain,
+}
+
+generate_str_to_from![SingleLineBody, [Never, "never"], [Maintain, "maintain"]];
+
 /// Where to place the next control flow within a control flow statement.
 #[derive(Debug, Clone, PartialEq, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -719,6 +731,23 @@ pub struct Configuration {
   pub interface_declaration_member_spacing: MemberSpacing,
   #[serde(rename = "typeLiteral.memberSpacing")]
   pub type_literal_member_spacing: MemberSpacing,
+  /* single line body */
+  #[serde(rename = "singleLineBody")]
+  pub single_line_body: SingleLineBody,
+  #[serde(rename = "arrowFunction.singleLineBody")]
+  pub arrow_function_single_line_body: SingleLineBody,
+  #[serde(rename = "constructor.singleLineBody")]
+  pub constructor_single_line_body: SingleLineBody,
+  #[serde(rename = "functionDeclaration.singleLineBody")]
+  pub function_declaration_single_line_body: SingleLineBody,
+  #[serde(rename = "functionExpression.singleLineBody")]
+  pub function_expression_single_line_body: SingleLineBody,
+  #[serde(rename = "getAccessor.singleLineBody")]
+  pub get_accessor_single_line_body: SingleLineBody,
+  #[serde(rename = "method.singleLineBody")]
+  pub method_single_line_body: SingleLineBody,
+  #[serde(rename = "setAccessor.singleLineBody")]
+  pub set_accessor_single_line_body: SingleLineBody,
   /* block padding */
   #[serde(rename = "blockPadding")]
   pub block_padding: BlockPadding,
@@ -922,8 +951,6 @@ pub struct Configuration {
   pub for_in_statement_space_after_for_keyword: bool,
   #[serde(rename = "forOfStatement.spaceAfterForKeyword")]
   pub for_of_statement_space_after_for_keyword: bool,
-  #[serde(rename = "functionBody.maintainSingleLine")]
-  pub function_body_maintain_single_line: bool,
   #[serde(rename = "functionDeclaration.spaceBeforeParentheses")]
   pub function_declaration_space_before_parentheses: bool,
   #[serde(rename = "functionExpression.spaceBeforeParentheses")]
