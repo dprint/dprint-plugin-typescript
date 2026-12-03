@@ -303,6 +303,27 @@ mod test {
     pub(super) static FALLBACKS: Cell<usize> = const { Cell::new(0) };
   }
 
+  /// Like the spec tests, this only runs the spec files that match the first command line argument
+  /// when there is one (ex. run it with `cargo test --lib -- --exact <test name>`).
+  #[test]
+  fn should_format_the_specs_the_same_when_streaming() {
+    let options = dprint_development::RunSpecsOptions {
+      fix_failures: false,
+      format_twice: true,
+    };
+    // every list of statements that can be streamed is, with a chunk for each statement
+    crate::spec_harness::run_specs(&options, |format| {
+      CHUNK_LEN.set(Some(0));
+      FALLBACKS.set(0);
+      let result = format();
+      CHUNK_LEN.set(None);
+      match FALLBACKS.get() {
+        0 => result,
+        _ => Err("Streaming fell back to formatting the file at once.".into()),
+      }
+    });
+  }
+
   #[test]
   fn should_stream_statements() {
     assert_streamed("let a  =  1;\nlet b = 2;\n\n\nfunction c() {\n}\n", 1);

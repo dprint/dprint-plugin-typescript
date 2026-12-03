@@ -16,6 +16,8 @@ To test that formatting errors, put `~~ expectError: true ~~` at the top of the 
 
 The specs also fail when formatting loses a token or comment. Put `allowLostTokens: true` in the config at the top of the file when that's expected (ex. sorting class names).
 
+The unit test `should_format_the_specs_the_same_when_streaming` in `src/generation/generate/stream.rs` runs the specs again with the statements of every list generated and printed a chunk at a time like for large files, and fails when the output differs or streaming falls back to formatting the file at once.
+
 ## Parser errors
 
 Formatting only continues when every error the parser recovered from is known to keep all the code, which are listed in `src/parsing/harmless_errors.rs`. After upgrading oxc, the tests in that file fail for the errors that were added, removed, or reworded.
