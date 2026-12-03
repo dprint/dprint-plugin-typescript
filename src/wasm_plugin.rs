@@ -16,18 +16,17 @@ use dprint_core::plugins::SyncFormatRequest;
 use dprint_core::plugins::SyncHostFormatRequest;
 use dprint_core::plugins::SyncPluginHandler;
 
+use super::FormatMemory;
 use super::configuration::Configuration;
 use super::configuration::get_config_key_renames;
 use super::configuration::get_config_value_renames;
 use super::configuration::resolve_config;
 use super::embedded_file::EmbeddedFile;
-use super::parsing::AllocatorPool;
 
 #[derive(Default)]
 struct TypeScriptPluginHandler {
-  /// The pool to parse the files with, which reuses the memory of their ASTs between
-  /// formats like the arena pool from dprint-core does for the print items.
-  allocator_pool: AllocatorPool,
+  /// The memory to format the files with, which is reused between formats.
+  memory: FormatMemory,
 }
 
 impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
@@ -122,8 +121,7 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
       text: file_text.into(),
       config: request.config,
       external_formatter: Some(&external_formatter),
-      arena_pool: request.arena_pool,
-      allocator_pool: Some(&self.allocator_pool),
+      memory: &self.memory,
     };
     let result = match request.range {
       Some(range) => super::format_text_range(options, range),

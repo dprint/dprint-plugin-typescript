@@ -11,10 +11,10 @@ use crate::ast::ProgramData;
 use crate::ast::ProgramInfo;
 
 use super::configuration::Configuration;
+use super::format_memory::FormatMemory;
 pub use super::generation::ExternalFormatter;
 use super::generation::format_streamed;
 use super::generation::generate;
-use super::parsing::AllocatorPool;
 use super::parsing::ParseOptions;
 use super::parsing::ParsedSource;
 use super::parsing::parse_program;
@@ -29,12 +29,8 @@ pub struct FormatTextOptions<'a> {
   pub text: Arc<str>,
   pub config: &'a Configuration,
   pub external_formatter: Option<&'a ExternalFormatter<'a>>,
-  /// The pool to create the arenas for formatting from, which reuses their memory
-  /// between formats. Keep one around for all the files (ex. one per thread).
-  pub arena_pool: &'a ArenaPool,
-  /// The pool to take the allocator the file is parsed into from, which reuses its
-  /// memory between formats. When `None`, the memory is freed once the file is formatted.
-  pub allocator_pool: Option<&'a AllocatorPool>,
+  /// The memory to format with, which is reused between formats.
+  pub memory: &'a FormatMemory,
 }
 
 /// Formats a file.
@@ -57,8 +53,8 @@ pub struct FormatTextOptions<'a> {
 ///     .next_control_flow_position(NextControlFlowPosition::SameLine)
 ///     .build();
 ///
-/// // and the pool for the memory to format with, which is reused between files
-/// let arena_pool = ArenaPool::new();
+/// // and the memory to format with, which is reused between files
+/// let memory = FormatMemory::new();
 ///
 /// // now format many files (it is recommended to parallelize this)
 /// let files_to_format = vec![(PathBuf::from("path/to/file.ts"), "const  t  =  5 ;")];
@@ -69,8 +65,7 @@ pub struct FormatTextOptions<'a> {
 ///         text: file_text.into(),
 ///         config: &config,
 ///         external_formatter: None,
-///         arena_pool: &arena_pool,
-///         allocator_pool: None,
+///         memory: &memory,
 ///     });
 ///     // save result here...
 /// }
@@ -82,8 +77,7 @@ pub fn format_text(options: FormatTextOptions) -> Result<Option<String>> {
     text: file_text,
     config,
     external_formatter,
-    arena_pool,
-    allocator_pool,
+    memory,
   } = options;
   if super::utils::file_text_has_ignore_comment(&file_text, &config.ignore_file_comment_text) {
     Ok(None)
@@ -95,9 +89,9 @@ pub fn format_text(options: FormatTextOptions) -> Result<Option<String>> {
       path: file_path,
       extension: file_extension,
       text: file_text,
-      allocator_pool,
+      allocator_pool: Some(&memory.allocator_pool),
     })?;
-    let formatted = parsed_source.with_program(|program, tokens| inner_format_program(arena_pool, program, tokens, config, external_formatter))?;
+    let formatted = parsed_source.with_program(|program, tokens| inner_format_program(&memory.arena_pool, program, tokens, config, external_formatter))?;
     match formatted {
       Some(new_text) => Ok(Some(new_text)),
       None => {
@@ -115,9 +109,8 @@ pub struct FormatParsedSourceOptions<'a> {
   pub source: &'a ParsedSource,
   pub config: &'a Configuration,
   pub external_formatter: Option<&'a ExternalFormatter<'a>>,
-  /// The pool to create the arenas for formatting from, which reuses their memory
-  /// between formats. Keep one around for all the files (ex. one per thread).
-  pub arena_pool: &'a ArenaPool,
+  /// The memory to format with, which is reused between formats.
+  pub memory: &'a FormatMemory,
 }
 
 /// Formats a source already parsed by this crate.
@@ -126,12 +119,12 @@ pub fn format_parsed_source(options: FormatParsedSourceOptions) -> Result<Option
     source,
     config,
     external_formatter,
-    arena_pool,
+    memory,
   } = options;
   if super::utils::file_text_has_ignore_comment(source.text(), &config.ignore_file_comment_text) {
     return Ok(None);
   }
-  source.with_program(|program, tokens| inner_format_program(arena_pool, program, tokens, config, external_formatter))
+  source.with_program(|program, tokens| inner_format_program(&memory.arena_pool, program, tokens, config, external_formatter))
 }
 
 pub struct FormatProgramOptions<'a> {
@@ -144,9 +137,8 @@ pub struct FormatProgramOptions<'a> {
   pub tokens: &'a [Token],
   pub config: &'a Configuration,
   pub external_formatter: Option<&'a ExternalFormatter<'a>>,
-  /// The pool to create the arenas for formatting from, which reuses their memory
-  /// between formats. Keep one around for all the files (ex. one per thread).
-  pub arena_pool: &'a ArenaPool,
+  /// The memory to format with, which is reused between formats.
+  pub memory: &'a FormatMemory,
 }
 
 /// Formats an already parsed program.
@@ -167,7 +159,7 @@ pub fn format_program(options: FormatProgramOptions) -> Result<Option<String>> {
     tokens,
     config,
     external_formatter,
-    arena_pool,
+    memory,
   } = options;
   if !program.source_text.is_empty() && tokens.is_empty() && (!program.body.is_empty() || !program.directives.is_empty()) {
     return Err("The tokens must be collected in order to format a program.".into());
@@ -179,7 +171,7 @@ pub fn format_program(options: FormatProgramOptions) -> Result<Option<String>> {
   if super::parsing::has_text_outside_tokens(program.source_text, program, tokens) {
     return Err("The program is missing text that's not in its tokens or comments, which happens when the parser recovers from a syntax error.".into());
   }
-  inner_format_program(arena_pool, program, tokens, config, external_formatter)
+  inner_format_program(&memory.arena_pool, program, tokens, config, external_formatter)
 }
 
 #[cfg(feature = "tracing")]
@@ -259,8 +251,7 @@ mod test {
         text: input_text.into(),
         config: &config,
         external_formatter: None,
-        arena_pool: &ArenaPool::new(),
-        allocator_pool: None,
+        memory: &FormatMemory::new(),
       })
       .unwrap()
       .unwrap();
@@ -282,8 +273,7 @@ mod test {
         assert!(matches!(lang, "html"));
         Err("Syntax error from external formatter".into())
       }),
-      arena_pool: &ArenaPool::new(),
-      allocator_pool: None,
+      memory: &FormatMemory::new(),
     });
     assert!(result.is_err());
     assert_eq!(
@@ -301,8 +291,7 @@ mod test {
       text: "const content = html`<div>broken html</p>`;\n".into(),
       config: &config,
       external_formatter: Some(&|_lang, _text, _config| Err("Syntax error from external formatter".into())),
-      arena_pool: &ArenaPool::new(),
-      allocator_pool: None,
+      memory: &FormatMemory::new(),
     });
     // the template is left as is, so the file text doesn't change
     assert_eq!(result.unwrap(), None);
@@ -318,13 +307,13 @@ mod test {
       .parse();
     assert!(!ret.fatal_error);
     let config = crate::configuration::ConfigurationBuilder::new().build();
-    let arena_pool = ArenaPool::new();
+    let memory = FormatMemory::new();
     let result = format_program(FormatProgramOptions {
       program: &ret.program,
       tokens: &ret.tokens,
       config: &config,
       external_formatter: None,
-      arena_pool: &arena_pool,
+      memory: &memory,
     });
     assert!(result.err().unwrap().to_string().starts_with("The program is missing text"));
   }
@@ -339,7 +328,7 @@ mod test {
       allocator_pool: None,
     })
     .unwrap();
-    let arena_pool = ArenaPool::new();
+    let memory = FormatMemory::new();
     let result = parsed_source
       .with_program(|program, tokens| {
         format_program(FormatProgramOptions {
@@ -347,7 +336,7 @@ mod test {
           tokens,
           config: &config,
           external_formatter: None,
-          arena_pool: &arena_pool,
+          memory: &memory,
         })
       })
       .unwrap()

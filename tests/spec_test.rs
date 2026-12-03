@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dprint_core::configuration::*;
-use dprint_core::formatting::ArenaPool;
 use dprint_development::*;
 use dprint_plugin_typescript::configuration::*;
 use dprint_plugin_typescript::*;
@@ -148,8 +147,7 @@ fn run_all_specs(streaming: bool) {
     {
       let global_config = global_config.clone();
       // reuse the memory between formats like the Wasm plugin does
-      let arena_pool = ArenaPool::new();
-      let allocator_pool = parsing::AllocatorPool::new();
+      let memory = FormatMemory::new();
       Arc::new(move |file_name, file_text, range, spec_config| {
         let mut spec_config = spec_config.clone();
         // the expected text of these specs is the error
@@ -166,8 +164,7 @@ fn run_all_specs(streaming: bool) {
           text: file_text.into(),
           config: &config_result.config,
           external_formatter: Some(&external_formatter),
-          arena_pool: &arena_pool,
-          allocator_pool: Some(&allocator_pool),
+          memory: &memory,
         };
         let format = move || match range {
           Some(range) => format_text_range(options, range),
