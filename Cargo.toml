@@ -64,4 +64,4 @@ pretty_assertions = "1.3.0"
 serde_json = { version = "1.0" }
 
 [patch.crates-io]
-dprint-core = { git = "https://github.com/dprint/dprint", branch = "perf-core-stream-support" }
+dprint-core = { git = "https://github.com/dprint/dprint", rev = "03e12150" }

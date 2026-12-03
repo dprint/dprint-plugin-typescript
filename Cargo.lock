@@ -210,7 +210,7 @@ dependencies = [
 [[package]]
 name = "dprint-core"
 version = "0.79.0"
-source = "git+https://github.com/dprint/dprint?branch=perf-core-stream-support#e44cd683825149fcc3110f680829f155a991c9e3"
+source = "git+https://github.com/dprint/dprint?rev=03e12150#03e1215037fd8bca16d94404817138999999828a"
 dependencies = [
  "bumpalo",
  "hashbrown 0.15.5",
