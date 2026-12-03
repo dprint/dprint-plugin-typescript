@@ -23,7 +23,7 @@ const CHUNK_LEN: u32 = 32 * 1024;
 /// case the file needs to be formatted at once instead.
 pub(crate) fn format_streamed<'a>(
   arena: &'a Arena,
-  arena_pool: Option<&'a ArenaPool>,
+  arena_pool: &'a ArenaPool,
   program: ProgramInfo<'a>,
   config: &'a Configuration,
   external_formatter: Option<&'a ExternalFormatter<'a>>,
@@ -71,7 +71,7 @@ pub fn with_streaming_chunk_len<T>(chunk_len: u32, run: impl FnOnce() -> T) -> T
 pub(crate) struct Streaming<'a> {
   print_options: &'a PrintOptions,
   /// The pool to create the arenas of the chunks from.
-  arena_pool: Option<&'a ArenaPool>,
+  arena_pool: &'a ArenaPool,
   chunk_len: u32,
   /// Why a chunk couldn't be printed on its own, which stops generating the file in chunks.
   error: Cell<Option<PrintPartError>>,
@@ -248,10 +248,7 @@ struct ChunkPrinter<'a> {
 
 impl<'a> ChunkPrinter<'a> {
   fn new(list: StreamedList<'a>, inner_range: SourceRange) -> Self {
-    let arena = match list.streaming.arena_pool {
-      Some(arena_pool) => arena_pool.create_arena(),
-      None => Arena::new(),
-    };
+    let arena = list.streaming.arena_pool.create_arena();
     // the printed text is usually about as long as the statements
     let len = inner_range.end - inner_range.start;
     Self {
@@ -422,8 +419,7 @@ mod test {
             text: text.into(),
             config: &config,
             external_formatter: None,
-            arena_pool: None,
-            allocator_pool: None,
+            memory: &crate::FormatMemory::new(),
           },
           range_start..range_start + 10,
         )
@@ -441,12 +437,12 @@ mod test {
   }
 
   #[test]
-  fn should_reuse_arenas_from_the_pool() {
+  fn should_reuse_the_memory_of_the_arenas() {
     let config = ConfigurationBuilder::new().build();
-    let arena_pool = dprint_core::formatting::ArenaPool::new();
+    let memory = crate::FormatMemory::new();
     let text = "function a() {\nb();\n}\nlet c  =  1;\n";
     for _ in 0..2 {
-      let result = with_streaming_chunk_len(1, || format(text, &config, Some(&arena_pool)));
+      let result = with_streaming_chunk_len(1, || format(text, &config, &memory));
       assert_eq!(result, "function a() {\n  b();\n}\nlet c = 1;\n");
     }
   }
@@ -463,18 +459,17 @@ mod test {
   }
 
   fn format_with_chunk_len(text: &str, config: &Configuration, chunk_len: u32) -> String {
-    with_streaming_chunk_len(chunk_len, || format(text, config, None))
+    with_streaming_chunk_len(chunk_len, || format(text, config, &crate::FormatMemory::new()))
   }
 
-  fn format(text: &str, config: &Configuration, arena_pool: Option<&dprint_core::formatting::ArenaPool>) -> String {
+  fn format(text: &str, config: &Configuration, memory: &crate::FormatMemory) -> String {
     format_text(FormatTextOptions {
       path: std::path::Path::new("file.ts"),
       extension: None,
       text: text.into(),
       config,
       external_formatter: None,
-      arena_pool,
-      allocator_pool: None,
+      memory,
     })
     .unwrap()
     .unwrap_or_else(|| text.to_string())

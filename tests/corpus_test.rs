@@ -35,6 +35,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
+use dprint_plugin_typescript::FormatMemory;
 use dprint_plugin_typescript::FormatTextOptions;
 use dprint_plugin_typescript::configuration::Configuration;
 use dprint_plugin_typescript::configuration::ConfigurationBuilder;
@@ -375,8 +376,7 @@ fn format(path: &Path, text: String, config: &Configuration) -> Option<String> {
     text: text.clone().into(),
     config,
     external_formatter: None,
-    arena_pool: None,
-    allocator_pool: None,
+    memory: &FormatMemory::new(),
   });
   match result {
     Ok(Some(formatted)) => Some(formatted),

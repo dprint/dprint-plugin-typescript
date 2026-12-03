@@ -15,7 +15,6 @@ use super::configuration::Configuration;
 use super::configuration::SortOrder;
 use super::format_text::ExternalFormatter;
 use super::format_text::FormatTextOptions;
-use super::format_text::create_arena;
 use super::format_text::format_program_info;
 use super::format_text::format_text;
 use super::generation::StmtGroupKind;
@@ -65,8 +64,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     text,
     config,
     external_formatter,
-    arena_pool,
-    allocator_pool,
+    memory,
   } = options;
   if file_text_has_ignore_comment(&text, &config.ignore_file_comment_text) {
     return Ok(None);
@@ -89,8 +87,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
       text,
       config,
       external_formatter,
-      arena_pool,
-      allocator_pool,
+      memory,
     });
   }
 
@@ -98,15 +95,12 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     path,
     extension,
     text: body.clone(),
-    allocator_pool,
+    allocator_pool: Some(&memory.allocator_pool),
   })?;
   // the program info is only built once for the configuration, levels, and formatting the whole file
   let (config, original) = with_program_info(&parsed_source, |program| -> Result<(Cow<Configuration>, OriginalFormat)> {
     let config = config_for_range(program, &range, config);
-    let format_whole_file = || {
-      let arena = create_arena(arena_pool);
-      format_program_info(&arena, arena_pool, program, &config, external_formatter)
-    };
+    let format_whole_file = || format_program_info(&memory.arena_pool, program, &config, external_formatter);
     if uses_carriage_return_line_endings(&body) {
       let formatted = format_whole_file()?;
       return Ok((config, OriginalFormat::WholeFile(formatted)));
@@ -131,7 +125,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     path,
     extension,
     text: formatted.as_str().into(),
-    allocator_pool,
+    allocator_pool: Some(&memory.allocator_pool),
   }) else {
     return Ok(Some(formatted));
   };
@@ -148,8 +142,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
       text,
       config,
       external_formatter,
-      arena_pool,
-      allocator_pool,
+      memory,
     })
   };
   match find_replacement(&body, &formatted, &levels, formatted_placements, config.indent_width as usize, format_file) {
@@ -1109,8 +1102,7 @@ mod tests {
         text: text.into(),
         config,
         external_formatter,
-        arena_pool: None,
-        allocator_pool: None,
+        memory: &crate::FormatMemory::new(),
       },
       range,
     )

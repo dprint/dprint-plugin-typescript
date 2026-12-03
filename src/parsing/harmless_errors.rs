@@ -942,8 +942,7 @@ mod test {
       text: text.into(),
       config: &config,
       external_formatter: None,
-      arena_pool: None,
-      allocator_pool: None,
+      memory: &crate::FormatMemory::new(),
     });
     result.unwrap().unwrap_or_else(|| text.to_string())
   }

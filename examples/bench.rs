@@ -30,14 +30,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use dprint_core::formatting::ArenaPool;
+use dprint_plugin_typescript::FormatMemory;
 use dprint_plugin_typescript::FormatParsedSourceOptions;
 use dprint_plugin_typescript::FormatTextOptions;
 use dprint_plugin_typescript::configuration::Configuration;
 use dprint_plugin_typescript::configuration::ConfigurationBuilder;
 use dprint_plugin_typescript::format_parsed_source;
 use dprint_plugin_typescript::format_text;
-use dprint_plugin_typescript::parsing::AllocatorPool;
 use dprint_plugin_typescript::parsing::ParseOptions;
 use dprint_plugin_typescript::parsing::parse_program;
 
@@ -236,16 +235,14 @@ struct BenchFile {
 
 struct Formatter {
   config: Configuration,
-  arena_pool: ArenaPool,
-  allocator_pool: AllocatorPool,
+  memory: FormatMemory,
 }
 
 impl Formatter {
   fn new(config: Configuration) -> Self {
     Formatter {
       config,
-      arena_pool: ArenaPool::new(),
-      allocator_pool: AllocatorPool::new(),
+      memory: FormatMemory::new(),
     }
   }
 
@@ -256,8 +253,7 @@ impl Formatter {
       text: file.text.clone(),
       config: &self.config,
       external_formatter: None,
-      arena_pool: Some(&self.arena_pool),
-      allocator_pool: Some(&self.allocator_pool),
+      memory: &self.memory,
     })
     .map_err(|err| err.to_string())
   }
@@ -281,7 +277,7 @@ impl Formatter {
         path: &file.path,
         extension: None,
         text: file.text.clone(),
-        allocator_pool: Some(&self.allocator_pool),
+        allocator_pool: Some(self.memory.allocator_pool()),
       })
       .unwrap();
       let parsed = Instant::now();
@@ -289,7 +285,7 @@ impl Formatter {
         source: &source,
         config: &self.config,
         external_formatter: None,
-        arena_pool: Some(&self.arena_pool),
+        memory: &self.memory,
       })
       .unwrap();
       parse_ms += (parsed - start).as_secs_f64() * 1000.0;

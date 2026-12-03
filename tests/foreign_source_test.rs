@@ -1,7 +1,7 @@
 //! Verifies that a program parsed by another crate (ex. `deno_ast`) can be
 //! handed to this crate without it having to parse the text again.
 
-use dprint_core::formatting::Arena;
+use dprint_plugin_typescript::FormatMemory;
 use dprint_plugin_typescript::FormatProgramOptions;
 use dprint_plugin_typescript::configuration::ConfigurationBuilder;
 use dprint_plugin_typescript::parsing::parse_options;
@@ -45,7 +45,7 @@ fn format_foreign(text: &str, collect_tokens: bool) -> Result<Option<String>, dp
   let allocator = Allocator::default();
   let parser = Parser::new(&allocator, text, SourceType::ts()).with_options(parse_options());
   let config = ConfigurationBuilder::new().build();
-  let arena = Arena::new();
+  let memory = FormatMemory::new();
   if collect_tokens {
     let ret = parser.with_config(TokensParserConfig).parse();
     dprint_plugin_typescript::format_program(FormatProgramOptions {
@@ -53,7 +53,7 @@ fn format_foreign(text: &str, collect_tokens: bool) -> Result<Option<String>, dp
       tokens: &ret.tokens,
       config: &config,
       external_formatter: None,
-      arena: &arena,
+      memory: &memory,
     })
   } else {
     let ret = parser.parse();
@@ -62,7 +62,7 @@ fn format_foreign(text: &str, collect_tokens: bool) -> Result<Option<String>, dp
       tokens: &[],
       config: &config,
       external_formatter: None,
-      arena: &arena,
+      memory: &memory,
     })
   }
 }
