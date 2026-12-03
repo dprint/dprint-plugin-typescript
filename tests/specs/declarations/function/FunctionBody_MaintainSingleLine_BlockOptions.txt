@@ -1,0 +1,27 @@
+~~ functionBody.maintainSingleLine: true, getAccessor.blockPadding: always, functionExpression.flatIife: true, lineWidth: 40 ~~
+== should respect block padding when requested for an accessor ==
+class Box {
+    get x() { return 1; }
+    set x(value: number) { this.n=value; }
+}
+
+[expect]
+class Box {
+    get x() {
+
+        return 1;
+
+    }
+    set x(value: number) {
+        this.n = value;
+    }
+}
+
+== should respect flat IIFE indentation when the body wraps ==
+(function() { firstOperation(); secondOperation(); })();
+
+[expect]
+(function() {
+firstOperation();
+secondOperation();
+})();

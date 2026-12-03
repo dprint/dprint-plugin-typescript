@@ -1902,7 +1902,8 @@ pub(super) fn assert_has_op<'a>(op: &str, op_token: Option<&TokenAndSpan>, conte
 
 pub(super) fn use_new_line_group_for_arrow_body<'a>(arrow_expr: &'a ArrowFunctionExpression<'a>, context: &Context<'a>) -> bool {
   match &arrow_expr.body {
-    ArrowFunctionBody::FunctionBody(_) => true,
+    // a body kept on one line breaks inside its braces when it's the last argument, like an object
+    ArrowFunctionBody::FunctionBody(_) => !is_last_arg_with_single_line_body(arrow_expr.into_node(), context),
     // The array keeps its line breaks, which keeps the arrow function on the line of the assignment's operator
     // when formatting again. So it's broken up instead of moving the arrow function to the next line first.
     ArrowFunctionBody::ArrayExpression(array) => context.assignment_arrow_array_body_start != Some(array.start()),
@@ -1930,6 +1931,32 @@ pub(super) fn is_hugged_last_arg_arrow<'a>(arrow_expr: &'a ArrowFunctionExpressi
     // functions side by side read better on separate lines (ex. `call(\n  (a) => b,\n  (c) => ({ d }),\n)`)
     && !matches!(args[args.len() - 2], Argument::ArrowFunctionExpression(_) | Argument::FunctionExpression(_))
     && !use_new_line_group_for_arrow_body(arrow_expr, context)
+}
+
+/// Gets if the node is a function that's the last call argument and has a body kept on one line, which
+/// breaks inside its braces like an object, keeping the arguments on the call's line (ex. `call(a, () => {\n  b();\n})`).
+pub(super) fn is_last_arg_with_single_line_body<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
+  let body = match node {
+    Node::ArrowFunctionExpression(arrow_expr) => match &arrow_expr.body {
+      ArrowFunctionBody::FunctionBody(body) => body,
+      _ => return false,
+    },
+    Node::Function(func) => match &func.body {
+      Some(body) => body,
+      None => return false,
+    },
+    _ => return false,
+  };
+  // the parent of an argument is the call (a spread argument is in a spread element instead)
+  let args: &'a [Argument<'a>] = match node.parent(context.program) {
+    Some(Node::CallExpression(call_expr)) => &call_expr.arguments,
+    Some(Node::NewExpression(new_expr)) => &new_expr.arguments,
+    _ => return false,
+  };
+  // hanging arguments keep going on the next line instead
+  context.config.arguments_prefer_hanging != PreferHanging::Always
+    && args.last().is_some_and(|last_arg| last_arg.start() == node.start())
+    && is_single_line_function_body(body, context)
 }
 
 /// Prevents a condition from reading a line number that's resolved later in the output with

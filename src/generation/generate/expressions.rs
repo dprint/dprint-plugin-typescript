@@ -135,7 +135,7 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
     };
     let mut items = if is_arrow_in_test_call_expr {
       ir_helpers::with_no_new_lines(header_items)
-    } else if is_hugged_last_arg_arrow(node, context) {
+    } else if is_hugged_last_arg_arrow(node, context) || is_last_arg_with_single_line_body(node.into_node(), context) {
       // the arguments aren't in a new line group so the body can break inside its parens, but
       // the arguments should still break before the header rather than inside its parameters
       ir_helpers::new_line_group(header_items)
