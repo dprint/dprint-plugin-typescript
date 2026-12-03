@@ -114,6 +114,11 @@ pub(super) fn get_function_body_streamed_list<'a>(node: &'a FunctionBody<'a>, co
   if node.directives.is_empty() && !has_statement(node.statements.iter().map(|stmt| stmt.into_node())) {
     return None;
   }
+  // the blank lines kept after the open brace depend on whether the statements printed
+  // anything, which would look ahead past their printed text
+  if get_function_body_padding(node, context).start > 0 {
+    return None;
+  }
   let indent_level = if context.skip_iife_body_indent {
     parent_list.indent_level
   } else {
@@ -157,6 +162,16 @@ fn get_program_streamed_list<'a>(range: SourceRange, stmts: &[Node<'a>], context
     // the indentation level of printed text is a byte
     indent_level: u8::try_from(context.config.file_indent_level).ok()?,
   })
+}
+
+fn get_function_body_padding<'a>(node: &'a FunctionBody<'a>, context: &Context<'a>) -> BlockPaddingBlankLines {
+  let range = node.range();
+  get_block_padding_blank_lines(
+    SourceRange::new(range.start, range.start + 1),
+    SourceRange::new(range.end - 1, range.end),
+    get_function_body_block_padding(node, context),
+    context,
+  )
 }
 
 fn print_chunks<'a>(
@@ -370,14 +385,16 @@ mod test {
   }
 
   #[test]
-  fn should_fall_back_when_a_chunk_cannot_be_printed_on_its_own() {
-    // the blank lines kept at the start of the body depend on whether it printed anything
+  fn should_not_stream_function_bodies_with_padding_after_the_open_brace() {
+    // the blank lines after the open brace depend on whether the statements printed anything
     let config = ConfigurationBuilder::new().block_padding(configuration::BlockPadding::Maintain).build();
-    let text = "function a() {\n\n  b();\n\n}\nc();\n";
-    FALLBACKS.set(0);
-    let streamed = format_with_chunk_len(text, &config, 1);
-    assert_eq!(FALLBACKS.get(), 1);
-    assert_eq!(streamed, format_with_chunk_len(text, &config, u32::MAX));
+    assert_streamed_with("function a() {\n\n  b();\n}\nc();\n", &config, 1);
+    assert_streamed_with("function a() {\n  b();\n\n}\nc();\n", &config, 2);
+    let config = ConfigurationBuilder::new()
+      .block_padding(configuration::BlockPadding::Always)
+      .function_expression_block_padding(configuration::BlockPadding::Remove)
+      .build();
+    assert_streamed_with("function a() {\n  b();\n}\n(function () {\n  c();\n})();\n", &config, 2);
   }
 
   #[test]
