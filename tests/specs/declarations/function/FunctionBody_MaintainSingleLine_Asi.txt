@@ -1,0 +1,13 @@
+~~ functionBody.maintainSingleLine: true, semicolons: asi ~~
+== should keep a single statement inline and preserve ASI boundaries ==
+function read() { return 1; }
+function run() { first(); second(); }
+function list() { [1].forEach(run); }
+
+[expect]
+function read() { return 1 }
+function run() {
+    first()
+    second()
+}
+function list() { ;[1].forEach(run) }

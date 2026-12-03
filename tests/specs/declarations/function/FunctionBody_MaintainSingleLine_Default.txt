@@ -1,0 +1,19 @@
+== should expand non-empty bodies by default ==
+function read() { return 1; }
+class Box {
+    get value() { return this.x; }
+    set value(x: number) { this.x = x; }
+}
+
+[expect]
+function read() {
+    return 1;
+}
+class Box {
+    get value() {
+        return this.x;
+    }
+    set value(x: number) {
+        this.x = x;
+    }
+}

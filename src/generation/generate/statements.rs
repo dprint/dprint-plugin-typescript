@@ -888,6 +888,24 @@ pub(super) fn get_block_stmt_block_padding<'a>(node: &'a BlockStatement<'a>, con
 }
 
 pub(super) fn gen_function_body<'a>(node: &'a FunctionBody<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let block_padding = get_function_body_block_padding(node, context);
+  // The directives always come before the other statements.
+  let children = node
+    .directives
+    .iter()
+    .map(|x| x.into_node())
+    .chain(node.statements.iter().map(|x| x.into_node()))
+    .collect_in::<BumpVec<_>>(context.arena.bump());
+  if context.config.function_body_maintain_single_line
+    && block_padding != BlockPadding::Always
+    && !children.is_empty()
+    && node.start_line_fast(context.program) == node.end_line_fast(context.program)
+    // With ASI, the newline between statements may be what separates them.
+    && (context.config.semicolons.is_true() || children.iter().filter(|n| !matches!(n, Node::EmptyStatement(_))).count() == 1)
+  {
+    return gen_single_line_function_body(node, children, context);
+  }
+
   let streamed_list = get_function_body_streamed_list(node, context);
   gen_block(
     |stmts, context| match streamed_list {
@@ -896,14 +914,60 @@ pub(super) fn gen_function_body<'a>(node: &'a FunctionBody<'a>, context: &mut Co
     },
     GenBlockOptions {
       range: Some(node.range()),
-      // the directives always come before the other statements
-      children: node
-        .directives
-        .iter()
-        .map(|x| x.into_node())
-        .chain(node.statements.iter().map(|x| x.into_node()))
-        .collect_in(context.arena.bump()),
-      block_padding: get_function_body_block_padding(node, context),
+      children,
+      block_padding,
+      keep_blank_lines_before_close_token_comments: true,
+    },
+    context,
+  )
+}
+
+fn gen_single_line_function_body<'a>(node: &'a FunctionBody<'a>, children: BumpVec<'a, Node<'a>>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let first_member = children.first().map(|n| n.range());
+  let with_indent = !std::mem::take(&mut context.skip_iife_body_indent);
+  let arena = context.arena;
+  let indent_width = context.config.indent_width;
+  gen_surrounded_by_tokens(
+    |context| {
+      ir_helpers::gen_separated_values(
+        |_| {
+          children
+            .into_iter()
+            .filter_map(|child| {
+              let items = if matches!(child, Node::EmptyStatement(_)) {
+                gen_empty_stmt_or_member_comments(child, None, context).items
+              } else {
+                gen_node(child, context)
+              };
+              (!items.is_empty()).then(|| ir_helpers::GeneratedValue::from_items(new_line_group(items)))
+            })
+            .collect_in::<BumpVec<_>>(arena.bump())
+        },
+        ir_helpers::GenSeparatedValuesOptions {
+          prefer_hanging: false,
+          force_use_new_lines: false,
+          max_blank_lines: 0,
+          indent_width,
+          single_line_options: SingleLineOptions::surrounded_line(arena),
+          multi_line_options: ir_helpers::MultiLineOptions {
+            with_indent,
+            ..ir_helpers::MultiLineOptions::surround_newlines_indented()
+          },
+          force_possible_newline_at_start: true,
+        },
+      )
+      .items
+    },
+    |_| None,
+    GenSurroundedByTokensOptions {
+      open_token: sc!("{"),
+      close_token: sc!("}"),
+      range: Some(node.range()),
+      first_member,
+      prefer_single_line_when_empty: false,
+      allow_open_token_trailing_comments: true,
+      single_line_space_around: false,
+      comments_only_padding: BlockPaddingBlankLines::default(),
       keep_blank_lines_before_close_token_comments: true,
     },
     context,

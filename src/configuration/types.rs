@@ -922,6 +922,8 @@ pub struct Configuration {
   pub for_in_statement_space_after_for_keyword: bool,
   #[serde(rename = "forOfStatement.spaceAfterForKeyword")]
   pub for_of_statement_space_after_for_keyword: bool,
+  #[serde(rename = "functionBody.maintainSingleLine")]
+  pub function_body_maintain_single_line: bool,
   #[serde(rename = "functionDeclaration.spaceBeforeParentheses")]
   pub function_declaration_space_before_parentheses: bool,
   #[serde(rename = "functionExpression.spaceBeforeParentheses")]

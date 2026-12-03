@@ -1,0 +1,104 @@
+-- file.tsx --
+~~ functionBody.maintainSingleLine: true, lineWidth: 50 ~~
+== should format the contents of inline functions and methods ==
+function read( ){return 1}
+const readAgain = function(){return 2};
+const arrow = () => {return 3};
+const object = {
+    method( ){return 4},
+    get value(){return this.x},
+    set value(x:number){this.x=x}
+};
+class Box {
+    constructor(x:number){this.x=x}
+    method() { return this.x; }
+    get value(){return this.x}
+    set value(x:number){this.x=x}
+}
+
+[expect]
+function read() { return 1; }
+const readAgain = function() { return 2; };
+const arrow = () => { return 3; };
+const object = {
+    method() { return 4; },
+    get value() { return this.x; },
+    set value(x: number) { this.x = x; },
+};
+class Box {
+    constructor(x: number) { this.x = x; }
+    method() { return this.x; }
+    get value() { return this.x; }
+    set value(x: number) { this.x = x; }
+}
+
+== should not collapse a body with any existing line break ==
+class Box {
+    get x() {
+        return 1;
+    }
+    set x(value: number) { this.update(value);
+    }
+}
+function read() {
+    return 1; }
+
+[expect]
+class Box {
+    get x() {
+        return 1;
+    }
+    set x(value: number) {
+        this.update(value);
+    }
+}
+function read() {
+    return 1;
+}
+
+== should use the formatted width including indent and closing brace ==
+class Box {
+    get label() {return "12345678901234567890"}
+    get title() {return "123456789012345678901"}
+}
+
+[expect]
+class Box {
+    get label() { return "12345678901234567890"; }
+    get title() {
+        return "123456789012345678901";
+    }
+}
+
+== should preserve directives and multiple statements and wrap them together ==
+function run() { "use strict"; start(); end(); }
+function tooLong() { firstOperation(); secondOperation(); }
+
+[expect]
+function run() { "use strict"; start(); end(); }
+function tooLong() {
+    firstOperation();
+    secondOperation();
+}
+
+== should preserve block comments and never inline a line comment ==
+function read() { /* a */ return 1; /* b */ }
+function write() { // reason
+    update();
+}
+
+[expect]
+function read() { /* a */ return 1; /* b */ }
+function write() { // reason
+    update();
+}
+
+== should format JSX in a method that stays inline ==
+class Box {
+    view(){return <button  value = {1+2}/>}
+}
+
+[expect]
+class Box {
+    view() { return <button value={1 + 2} />; }
+}

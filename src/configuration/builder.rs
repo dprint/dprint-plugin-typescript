@@ -392,6 +392,12 @@ impl ConfigurationBuilder {
     self.insert("forOfStatement.spaceAfterForKeyword", value.into())
   }
 
+  /// Whether to maintain a function body written on one line when it fits (default: `false`).
+  /// This includes methods, getters, setters, and arrow functions with a block body.
+  pub fn function_body_maintain_single_line(&mut self, value: bool) -> &mut Self {
+    self.insert("functionBody.maintainSingleLine", value.into())
+  }
+
   /// Whether to add a space before the parentheses of a function declaration.
   ///
   /// * `true` - Ex. `function myFunction ()`
