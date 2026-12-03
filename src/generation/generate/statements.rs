@@ -896,13 +896,7 @@ pub(super) fn gen_function_body<'a>(node: &'a FunctionBody<'a>, context: &mut Co
     .map(|x| x.into_node())
     .chain(node.statements.iter().map(|x| x.into_node()))
     .collect_in::<BumpVec<_>>(context.arena.bump());
-  if context.config.function_body_maintain_single_line
-    && block_padding != BlockPadding::Always
-    && !children.is_empty()
-    && node.start_line_fast(context.program) == node.end_line_fast(context.program)
-    // With ASI, the newline between statements may be what separates them.
-    && (context.config.semicolons.is_true() || children.iter().filter(|n| !matches!(n, Node::EmptyStatement(_))).count() == 1)
-  {
+  if is_single_line_function_body(node, context) {
     return gen_single_line_function_body(node, children, context);
   }
 
@@ -975,40 +969,112 @@ fn gen_single_line_function_body<'a>(node: &'a FunctionBody<'a>, children: BumpV
 }
 
 pub(super) fn get_function_body_block_padding<'a>(node: &'a FunctionBody<'a>, context: &Context<'a>) -> BlockPadding {
+  get_function_body_owner_block_padding(get_function_body_owner(node, context.program), context.config)
+}
+
+/// Gets if the function body is kept on one line (see `functionBody.maintainSingleLine`), which
+/// is when it's written on one line, unless the brace or block padding put it on several lines.
+pub(super) fn is_single_line_function_body<'a>(node: &'a FunctionBody<'a>, context: &Context<'a>) -> bool {
   let config = &context.config;
   let program = context.program;
+  if !config.function_body_maintain_single_line || node.start_line_fast(program) != node.end_line_fast(program) {
+    return false;
+  }
+  let statement_count = node.directives.len() + node.statements.iter().filter(|stmt| !matches!(stmt, Statement::EmptyStatement(_))).count();
+  // with ASI, the newline between statements may be what separates them
+  if statement_count == 0 || !config.semicolons.is_true() && statement_count > 1 {
+    return false;
+  }
+  let owner = get_function_body_owner(node, program);
+  if get_function_body_owner_block_padding(owner, config) == BlockPadding::Always {
+    return false;
+  }
+  let is_brace_on_same_line = match get_function_body_owner_brace_position(owner, config) {
+    BracePosition::SameLine => true,
+    // the brace goes on the next line when the header hangs, which isn't known until printing
+    BracePosition::SameLineUnlessHanging => config.parameters_prefer_hanging == PreferHanging::Never,
+    BracePosition::Maintain => !node_helpers::is_first_node_on_line(node, program),
+    BracePosition::NextLine => false,
+  };
+  // a body with more text than the line width never fits on one line, so it's generated like
+  // other bodies, which can be streamed (ex. the body of the wrapper function of a minified file)
+  let max_len = config.line_width as usize;
+  is_brace_on_same_line && node.text_fast(program).chars().filter(|c| !c.is_whitespace()).take(max_len + 1).count() <= max_len
+}
+
+/// What a function body is the body of, which decides the configuration used for it.
+#[derive(Clone, Copy)]
+enum FunctionBodyOwner {
+  Constructor,
+  Method,
+  GetAccessor,
+  SetAccessor,
+  FunctionDeclaration,
+  FunctionExpression,
+  ArrowFunction,
+  Other,
+}
+
+fn get_function_body_owner<'a>(node: &'a FunctionBody<'a>, program: ProgramInfo<'a>) -> FunctionBodyOwner {
   match node.into_node().parent(program) {
     Some(Node::Function(function)) => {
       let function_parent = function.into_node().parent(program);
       match function_parent {
         // the function is the value of these, which swc had as separate nodes
         Some(Node::MethodDefinition(method)) => match method.kind {
-          MethodDefinitionKind::Constructor => config.constructor_block_padding,
-          MethodDefinitionKind::Method => config.method_block_padding,
-          MethodDefinitionKind::Get => config.get_accessor_block_padding,
-          MethodDefinitionKind::Set => config.set_accessor_block_padding,
+          MethodDefinitionKind::Constructor => FunctionBodyOwner::Constructor,
+          MethodDefinitionKind::Method => FunctionBodyOwner::Method,
+          MethodDefinitionKind::Get => FunctionBodyOwner::GetAccessor,
+          MethodDefinitionKind::Set => FunctionBodyOwner::SetAccessor,
         },
         Some(Node::ObjectProperty(prop)) if prop.method || prop.kind != PropertyKind::Init => match prop.kind {
-          PropertyKind::Init => config.method_block_padding,
-          PropertyKind::Get => config.get_accessor_block_padding,
-          PropertyKind::Set => config.set_accessor_block_padding,
+          PropertyKind::Init => FunctionBodyOwner::Method,
+          PropertyKind::Get => FunctionBodyOwner::GetAccessor,
+          PropertyKind::Set => FunctionBodyOwner::SetAccessor,
         },
         _ => match function.r#type {
           FunctionType::FunctionDeclaration | FunctionType::TSDeclareFunction => {
             // swc had `export default function() {}` as a function expression, which is only
             // generated like a declaration when it has a name
             if matches!(function_parent, Some(Node::ExportDefaultDeclaration(_))) && function.id.is_none() {
-              config.function_expression_block_padding
+              FunctionBodyOwner::FunctionExpression
             } else {
-              config.function_declaration_block_padding
+              FunctionBodyOwner::FunctionDeclaration
             }
           }
-          FunctionType::FunctionExpression | FunctionType::TSEmptyBodyFunctionExpression => config.function_expression_block_padding,
+          FunctionType::FunctionExpression | FunctionType::TSEmptyBodyFunctionExpression => FunctionBodyOwner::FunctionExpression,
         },
       }
     }
-    Some(Node::ArrowFunctionExpression(_)) => config.arrow_function_block_padding,
-    _ => config.block_padding,
+    Some(Node::ArrowFunctionExpression(_)) => FunctionBodyOwner::ArrowFunction,
+    _ => FunctionBodyOwner::Other,
+  }
+}
+
+fn get_function_body_owner_block_padding(owner: FunctionBodyOwner, config: &Configuration) -> BlockPadding {
+  match owner {
+    FunctionBodyOwner::Constructor => config.constructor_block_padding,
+    FunctionBodyOwner::Method => config.method_block_padding,
+    FunctionBodyOwner::GetAccessor => config.get_accessor_block_padding,
+    FunctionBodyOwner::SetAccessor => config.set_accessor_block_padding,
+    FunctionBodyOwner::FunctionDeclaration => config.function_declaration_block_padding,
+    FunctionBodyOwner::FunctionExpression => config.function_expression_block_padding,
+    FunctionBodyOwner::ArrowFunction => config.arrow_function_block_padding,
+    FunctionBodyOwner::Other => config.block_padding,
+  }
+}
+
+fn get_function_body_owner_brace_position(owner: FunctionBodyOwner, config: &Configuration) -> BracePosition {
+  match owner {
+    FunctionBodyOwner::Constructor => config.constructor_brace_position,
+    FunctionBodyOwner::Method => config.method_brace_position,
+    FunctionBodyOwner::GetAccessor => config.get_accessor_brace_position,
+    FunctionBodyOwner::SetAccessor => config.set_accessor_brace_position,
+    FunctionBodyOwner::FunctionDeclaration => config.function_declaration_brace_position,
+    FunctionBodyOwner::FunctionExpression => config.function_expression_brace_position,
+    FunctionBodyOwner::ArrowFunction => config.arrow_function_brace_position,
+    // there's no body other than these in practice
+    FunctionBodyOwner::Other => BracePosition::SameLine,
   }
 }
 

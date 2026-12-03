@@ -102,3 +102,46 @@ class Box {
 class Box {
     view() { return <button value={1 + 2} />; }
 }
+
+== should break inside the body of a last argument before the arguments ==
+items.forEach(itemValue => { console.log(itemValue, 1); });
+items.reduce(0, (sum, item) => { return sum + item.price; });
+items.forEach(function(item) { console.log(item, 1); });
+call(firstArgument, secondArgument, (a, b) => { return 1; });
+
+[expect]
+items.forEach(itemValue => {
+    console.log(itemValue, 1);
+});
+items.reduce(0, (sum, item) => {
+    return sum + item.price;
+});
+items.forEach(function(item) {
+    console.log(item, 1);
+});
+call(firstArgument, secondArgument, (a, b) => {
+    return 1;
+});
+
+== should keep a body inline that fits as a last argument ==
+items.forEach(item => { console.log(item); });
+items.forEach(function(item) { use(item); });
+
+[expect]
+items.forEach(item => { console.log(item); });
+items.forEach(function(item) { use(item); });
+
+== should not hug a body that isn't the last argument ==
+call(itemValue => { console.log(itemValue, 1); }, secondArgument);
+
+[expect]
+call(
+    itemValue => { console.log(itemValue, 1); },
+    secondArgument,
+);
+
+== should keep removing the braces of an if statement on one line ==
+function read() { if (x) { return 1; } }
+
+[expect]
+function read() { if (x) return 1; }

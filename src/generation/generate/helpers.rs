@@ -1676,7 +1676,10 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
             Node::ObjectExpression(_) | Node::ArrayExpression(_) => false,
             // the same goes for a last argument that's an arrow function whose body breaks inside its parens
             // ex. call(a, () => (\n  <div />\n)) instead of call(\n  a,\n  () => (\n    <div />\n  ),\n)
-            Node::ArrowFunctionExpression(arrow_expr) => !is_hugged_last_arg_arrow(arrow_expr, context),
+            Node::ArrowFunctionExpression(arrow_expr) => !is_hugged_last_arg_arrow(arrow_expr, context) && !is_last_arg_with_single_line_body(node, context),
+            // and a last argument that's a function whose body is kept on one line
+            // ex. call(a, () => {\n  b();\n}) instead of call(\n  a,\n  () => { b(); },\n)
+            Node::Function(_) => !is_last_arg_with_single_line_body(node, context),
             _ => true,
           },
           _ => true,

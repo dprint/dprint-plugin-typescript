@@ -1150,7 +1150,7 @@
       }]
     },
     "functionBody.maintainSingleLine": {
-      "description": "Whether to maintain a function body written on one line when it fits. Includes methods, getters, setters, and arrow functions with a block body. A multi-line body stays multi-line.",
+      "description": "Whether to maintain a function body written on one line when it fits. Includes methods, getters, setters, and arrow functions with a block body. A multi-line body stays multi-line, as does a body whose open brace goes on the next line. With `semicolons: asi`, only a body with one statement stays on one line.",
       "type": "boolean",
       "default": false
     },
