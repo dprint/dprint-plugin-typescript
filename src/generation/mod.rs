@@ -24,3 +24,4 @@ pub use generate::generate;
 pub(crate) use generate::get_semicolon_on_later_line;
 pub(crate) use generate::get_stmt_group_kind;
 pub(crate) use generate::get_stmt_range_with_decorators;
+pub use generate::with_streaming_chunk_len;

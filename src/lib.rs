@@ -8,10 +8,6 @@
 #![deny(clippy::print_stderr)]
 #![deny(clippy::print_stdout)]
 
-// lets the spec harness shared with the integration tests refer to the crate by its name
-#[cfg(test)]
-extern crate self as dprint_plugin_typescript;
-
 mod ast;
 pub mod configuration;
 #[cfg(any(all(feature = "wasm", target_arch = "wasm32", target_os = "unknown"), test))]
@@ -22,11 +18,6 @@ mod format_text;
 
 mod generation;
 pub mod parsing;
-// the unit tests of the parsing module also load the token counts the spec harness uses
-#[cfg(test)]
-#[allow(clippy::duplicate_mod)]
-#[path = "../tests/spec_harness/mod.rs"]
-mod spec_harness;
 mod tailwind;
 mod utils;
 
@@ -44,6 +35,8 @@ pub use format_text::FormatTextOptions;
 pub use format_text::format_parsed_source;
 pub use format_text::format_program;
 pub use format_text::format_text;
+#[doc(hidden)]
+pub use generation::with_streaming_chunk_len;
 
 #[cfg(feature = "tracing")]
 pub use format_text::trace_file;

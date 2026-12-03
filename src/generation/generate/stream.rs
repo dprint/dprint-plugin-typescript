@@ -47,12 +47,24 @@ pub(crate) fn format_streamed<'a>(
   };
   match result {
     Ok(()) => Ok(Some(printed.into_text())),
-    Err(_) => {
-      #[cfg(test)]
-      test::FALLBACKS.set(test::FALLBACKS.get() + 1);
-      Ok(None)
-    }
+    // falling back would hide the problem when testing streaming
+    Err(error) if CHUNK_LEN_OVERRIDE.get().is_some() => Err(format!("Streaming fell back to formatting the file at once: {error}").into()),
+    Err(_) => Ok(None),
   }
+}
+
+/// Runs the function with the statements of the lists that are at least the length long generated
+/// and printed a chunk of about that length at a time, and with formatting erroring instead of
+/// falling back to formatting the file at once when a chunk can't be printed on its own.
+///
+/// This is for testing streaming. A length of 0 streams every list of statements that can be
+/// streamed, with a chunk for each statement.
+#[doc(hidden)]
+pub fn with_streaming_chunk_len<T>(chunk_len: u32, run: impl FnOnce() -> T) -> T {
+  let previous = CHUNK_LEN_OVERRIDE.replace(Some(chunk_len));
+  let result = run();
+  CHUNK_LEN_OVERRIDE.set(previous);
+  result
 }
 
 /// The state for generating the statements of large lists a chunk at a time.
@@ -282,11 +294,12 @@ fn has_statement<'a>(mut stmts: impl Iterator<Item = Node<'a>>) -> bool {
 }
 
 fn chunk_len() -> u32 {
-  #[cfg(test)]
-  if let Some(chunk_len) = test::CHUNK_LEN.get() {
-    return chunk_len;
-  }
-  CHUNK_LEN
+  CHUNK_LEN_OVERRIDE.get().unwrap_or(CHUNK_LEN)
+}
+
+thread_local! {
+  /// The chunk length to use instead of `CHUNK_LEN` (see `with_streaming_chunk_len`).
+  static CHUNK_LEN_OVERRIDE: Cell<Option<u32>> = const { Cell::new(None) };
 }
 
 #[cfg(test)]
@@ -298,30 +311,7 @@ mod test {
   use crate::*;
 
   thread_local! {
-    pub(super) static CHUNK_LEN: Cell<Option<u32>> = const { Cell::new(None) };
     pub(super) static STREAMED_LISTS: Cell<usize> = const { Cell::new(0) };
-    pub(super) static FALLBACKS: Cell<usize> = const { Cell::new(0) };
-  }
-
-  /// Like the spec tests, this only runs the spec files that match the first command line argument
-  /// when there is one (ex. run it with `cargo test --lib -- --exact <test name>`).
-  #[test]
-  fn should_format_the_specs_the_same_when_streaming() {
-    let options = dprint_development::RunSpecsOptions {
-      fix_failures: false,
-      format_twice: true,
-    };
-    // every list of statements that can be streamed is, with a chunk for each statement
-    crate::spec_harness::run_specs(&options, |format| {
-      CHUNK_LEN.set(Some(0));
-      FALLBACKS.set(0);
-      let result = format();
-      CHUNK_LEN.set(None);
-      match FALLBACKS.get() {
-        0 => result,
-        _ => Err("Streaming fell back to formatting the file at once.".into()),
-      }
-    });
   }
 
   #[test]
@@ -424,22 +414,21 @@ mod test {
     let text = "let a  =  1;\nfunction b() {\n  let c  =  2;\n  let d  =  3;\n}\nlet e  =  4;\n";
     let range_start = text.find("let c").unwrap();
     let format_range = |chunk_len| {
-      CHUNK_LEN.set(Some(chunk_len));
-      let result = format_text_range(
-        FormatTextOptions {
-          path: std::path::Path::new("file.ts"),
-          extension: None,
-          text: text.into(),
-          config: &config,
-          external_formatter: None,
-          arena_pool: None,
-          allocator_pool: None,
-        },
-        range_start..range_start + 10,
-      )
-      .unwrap();
-      CHUNK_LEN.set(None);
-      result
+      with_streaming_chunk_len(chunk_len, || {
+        format_text_range(
+          FormatTextOptions {
+            path: std::path::Path::new("file.ts"),
+            extension: None,
+            text: text.into(),
+            config: &config,
+            external_formatter: None,
+            arena_pool: None,
+            allocator_pool: None,
+          },
+          range_start..range_start + 10,
+        )
+        .unwrap()
+      })
     };
     let expected = format_range(u32::MAX);
     assert_eq!(
@@ -457,9 +446,7 @@ mod test {
     let arena_pool = dprint_core::formatting::ArenaPool::new();
     let text = "function a() {\nb();\n}\nlet c  =  1;\n";
     for _ in 0..2 {
-      CHUNK_LEN.set(Some(1));
-      let result = format(text, &config, Some(&arena_pool));
-      CHUNK_LEN.set(None);
+      let result = with_streaming_chunk_len(1, || format(text, &config, Some(&arena_pool)));
       assert_eq!(result, "function a() {\n  b();\n}\nlet c = 1;\n");
     }
   }
@@ -471,17 +458,12 @@ mod test {
   fn assert_streamed_with(text: &str, config: &Configuration, streamed_lists: usize) {
     let expected = format_with_chunk_len(text, config, u32::MAX);
     STREAMED_LISTS.set(0);
-    FALLBACKS.set(0);
     assert_eq!(format_with_chunk_len(text, config, 1), expected);
-    assert_eq!(FALLBACKS.get(), 0);
     assert_eq!(STREAMED_LISTS.get(), streamed_lists);
   }
 
   fn format_with_chunk_len(text: &str, config: &Configuration, chunk_len: u32) -> String {
-    CHUNK_LEN.set(Some(chunk_len));
-    let result = format(text, config, None);
-    CHUNK_LEN.set(None);
-    result
+    with_streaming_chunk_len(chunk_len, || format(text, config, None))
   }
 
   fn format(text: &str, config: &Configuration, arena_pool: Option<&dprint_core::formatting::ArenaPool>) -> String {

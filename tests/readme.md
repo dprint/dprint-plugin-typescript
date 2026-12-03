@@ -16,7 +16,7 @@ To test that formatting errors, put `~~ expectError: true ~~` at the top of the 
 
 The specs also fail when formatting loses a token or comment. Put `allowLostTokens: true` in the config at the top of the file when that's expected (ex. sorting class names).
 
-The unit test `should_format_the_specs_the_same_when_streaming` in `src/generation/generate/stream.rs` runs the specs again with the statements of every list generated and printed a chunk at a time like for large files, and fails when the output differs or streaming falls back to formatting the file at once.
+The specs run twice: the second time with every list of statements that can be streamed generated and printed a chunk for each statement, like the statements of large files are. That run also fails when streaming falls back to formatting the file at once.
 
 ## Parser errors
 

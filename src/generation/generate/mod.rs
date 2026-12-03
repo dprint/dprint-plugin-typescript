@@ -55,6 +55,7 @@ pub(crate) use statements::IfChainBranch;
 pub(crate) use stream::StreamedList;
 pub(crate) use stream::Streaming;
 pub(crate) use stream::format_streamed;
+pub use stream::with_streaming_chunk_len;
 
 pub fn generate<'a>(
   arena: &'a Arena,
