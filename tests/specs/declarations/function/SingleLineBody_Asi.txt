@@ -1,4 +1,4 @@
-~~ functionBody.maintainSingleLine: true, semicolons: asi ~~
+~~ singleLineBody: maintain, semicolons: asi ~~
 == should keep a single statement inline and preserve ASI boundaries ==
 function read() { return 1; }
 function run() { first(); second(); }

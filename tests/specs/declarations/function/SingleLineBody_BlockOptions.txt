@@ -1,4 +1,4 @@
-~~ functionBody.maintainSingleLine: true, getAccessor.blockPadding: always, functionExpression.flatIife: true, lineWidth: 40 ~~
+~~ singleLineBody: maintain, getAccessor.blockPadding: always, functionExpression.flatIife: true, lineWidth: 40 ~~
 == should respect block padding when requested for an accessor ==
 class Box {
     get x() { return 1; }

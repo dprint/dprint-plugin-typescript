@@ -1,5 +1,5 @@
 -- file.tsx --
-~~ functionBody.maintainSingleLine: true, lineWidth: 50 ~~
+~~ singleLineBody: maintain, lineWidth: 50 ~~
 == should format the contents of inline functions and methods ==
 function read( ){return 1}
 const readAgain = function(){return 2};

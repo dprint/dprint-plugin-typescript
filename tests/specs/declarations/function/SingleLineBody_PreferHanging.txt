@@ -1,4 +1,4 @@
-~~ functionBody.maintainSingleLine: true, parameters.preferHanging: onlySingleItem, lineWidth: 40 ~~
+~~ singleLineBody: maintain, parameters.preferHanging: onlySingleItem, lineWidth: 40 ~~
 == should expand the body when the header may hang and put the brace on the next line ==
 function read(value: number) { return 1; }
 function readLonger(firstValue: number) { return 1; }

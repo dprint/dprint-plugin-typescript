@@ -1,4 +1,4 @@
-~~ functionBody.maintainSingleLine: true, functionDeclaration.bracePosition: nextLine, method.bracePosition: maintain, getAccessor.bracePosition: sameLine ~~
+~~ singleLineBody: maintain, functionDeclaration.bracePosition: nextLine, method.bracePosition: maintain, getAccessor.bracePosition: sameLine ~~
 == should expand a body whose brace goes on the next line ==
 function read() { return 1; }
 class Box {
