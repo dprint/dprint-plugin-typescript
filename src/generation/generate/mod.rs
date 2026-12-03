@@ -54,9 +54,7 @@ pub(crate) use helpers::get_stmt_range_with_decorators;
 pub(crate) use statements::IfChainBranch;
 pub(crate) use stream::StreamedList;
 pub(crate) use stream::Streaming;
-pub(crate) use stream::is_streamed_file;
-#[cfg(test)]
-pub(crate) use stream::test as stream_test;
+pub(crate) use stream::format_streamed;
 
 pub fn generate<'a>(
   arena: &'a Arena,
@@ -64,44 +62,27 @@ pub fn generate<'a>(
   config: &'a Configuration,
   external_formatter: Option<&'a ExternalFormatter<'a>>,
 ) -> crate::Result<PrintItems<'a>> {
-  check_dropped_decorator(program)?;
-  let mut context = Context::new(arena, program.node(), program, config, external_formatter);
-  let items = gen_file(&mut context);
-  finish_file(items, context)
+  generate_with_streaming(arena, program, config, external_formatter, None)
 }
 
-/// Generates the print items like `generate`, with the statements of a large file (and of the large
-/// function bodies directly in them) generated and printed a chunk at a time.
-///
-/// Returns `None` when a chunk couldn't be printed on its own, in which case the file needs to be
-/// generated with `generate` instead.
-pub(crate) fn generate_streamed<'a>(
+/// Generates the print items, with the statements of the large lists generated and printed
+/// a chunk at a time when streaming (see [`format_streamed`]).
+fn generate_with_streaming<'a>(
   arena: &'a Arena,
   program: ProgramInfo<'a>,
   config: &'a Configuration,
   external_formatter: Option<&'a ExternalFormatter<'a>>,
-  streaming: Streaming,
-) -> crate::Result<Option<PrintItems<'a>>> {
-  check_dropped_decorator(program)?;
-  let mut context = Context::new(arena, program.node(), program, config, external_formatter);
-  context.streaming = Some(streaming);
-  let items = gen_file(&mut context);
-  if context.streaming.as_ref().is_some_and(|streaming| streaming.error.is_some()) {
-    return Ok(None);
-  }
-  finish_file(items, context).map(Some)
-}
-
-fn check_dropped_decorator(program: ProgramInfo) -> crate::Result<()> {
+  streaming: Option<&'a Streaming<'a>>,
+) -> crate::Result<PrintItems<'a>> {
   // the parser doesn't always report an error for a decorator where one isn't allowed
-  match program.dropped_decorator_token() {
-    Some(token) => Err(format!("Decorators are not valid here at line {}", token.start_line_fast(program) + 1).into()),
-    None => Ok(()),
+  if let Some(token) = program.dropped_decorator_token() {
+    return Err(format!("Decorators are not valid here at line {}", token.start_line_fast(program) + 1).into());
   }
-}
 
-fn gen_file<'a>(context: &mut Context<'a>) -> PrintItems<'a> {
-  let mut items = gen_node(context.program.node(), context);
+  let program_node = program.node();
+  let mut context = Context::new(arena, program_node, program, config, external_formatter);
+  context.streaming = streaming;
+  let mut items = gen_node(program_node, &mut context);
   items.push_condition(if_true(
     "endOfFileNewLine",
     context
@@ -113,17 +94,14 @@ fn gen_file<'a>(context: &mut Context<'a>) -> PrintItems<'a> {
   #[cfg(debug_assertions)]
   context.assert_end_of_file_state();
 
-  if context.config.file_indent_level > 0 {
-    with_indent_times(items, context.config.file_indent_level)
-  } else {
-    items
+  if let Some(diagnostic) = context.program_state.diagnostics.pop() {
+    return Err(diagnostic.message.into());
   }
-}
 
-fn finish_file<'a>(items: PrintItems<'a>, mut context: Context<'a>) -> crate::Result<PrintItems<'a>> {
-  match context.diagnostics.pop() {
-    Some(diagnostic) => Err(diagnostic.message.into()),
-    None => Ok(items),
+  if config.file_indent_level > 0 {
+    Ok(with_indent_times(items, config.file_indent_level))
+  } else {
+    Ok(items)
   }
 }
 
@@ -492,7 +470,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   #[cfg(debug_assertions)]
   fn assert_generated_in_order<'a>(node: Node, context: &mut Context<'a>) {
     let node_pos = node.start();
-    if context.last_generated_node_pos > node_pos {
+    if context.program_state.last_generated_node_pos > node_pos {
       // When this panic happens it means that a node with a start further
       // along in the file has been generated before this current node. When
       // that occurs, comments that this node "owns" might have been shifted
@@ -510,7 +488,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       //    ensure the nodes are being generated in order.
       panic!("Debug panic! Node comments retrieved out of order!");
     }
-    context.last_generated_node_pos = node_pos;
+    context.program_state.last_generated_node_pos = node_pos;
   }
 }
 

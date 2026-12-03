@@ -12,10 +12,8 @@ use crate::ast::ProgramInfo;
 
 use super::configuration::Configuration;
 pub use super::generation::ExternalFormatter;
-use super::generation::Streaming;
+use super::generation::format_streamed;
 use super::generation::generate;
-use super::generation::generate_streamed;
-use super::generation::is_streamed_file;
 use super::parsing::AllocatorPool;
 use super::parsing::ParseOptions;
 use super::parsing::ParsedSource;
@@ -223,42 +221,15 @@ pub(crate) fn format_program_info<'a>(
   external_formatter: Option<&'a ExternalFormatter<'a>>,
 ) -> Result<Option<String>> {
   let file_text = program.text();
-  let result = match format_streamed(arena, arena_pool, program, config, external_formatter)? {
+  let print_options = config_to_print_options(file_text, config);
+  let result = match format_streamed(arena, arena_pool, program, config, external_formatter, &print_options)? {
     Some(result) => result,
     None => {
       let print_items = generate(arena, program, config, external_formatter)?;
-      dprint_core::formatting::print(print_items, config_to_print_options(file_text, config))
+      dprint_core::formatting::print(print_items, print_options)
     }
   };
   if result == file_text { Ok(None) } else { Ok(Some(result)) }
-}
-
-/// Formats a large file with its statements generated and printed a chunk at a time, which uses
-/// much less memory. Returns `None` when the file isn't large or a chunk couldn't be printed on
-/// its own, in which case it needs to be formatted at once instead.
-fn format_streamed<'a>(
-  arena: &'a Arena,
-  arena_pool: Option<&ArenaPool>,
-  program: ProgramInfo<'a>,
-  config: &'a Configuration,
-  external_formatter: Option<&'a ExternalFormatter<'a>>,
-) -> Result<Option<String>> {
-  if !is_streamed_file(program) {
-    return Ok(None);
-  }
-  let file_text = program.text();
-  let streaming = Streaming::new(config_to_print_options(file_text, config), arena_pool.cloned());
-  let print_items = generate_streamed(arena, program, config, external_formatter, streaming)?;
-  let print_options = config_to_print_options(file_text, config);
-  let mut printed = PrintedText::new(0, print_options.output_capacity);
-  match print_items.map(|print_items| printed.print(print_items, &print_options)) {
-    Some(Ok(())) => Ok(Some(printed.into_text())),
-    _ => {
-      #[cfg(test)]
-      crate::generation::stream_test::FALLBACKS.set(crate::generation::stream_test::FALLBACKS.get() + 1);
-      Ok(None)
-    }
-  }
 }
 
 pub(crate) fn create_arena(arena_pool: Option<&ArenaPool>) -> Arena {

@@ -956,7 +956,7 @@ pub(super) fn maybe_gen_tagged_tpl_with_external_formatter<'a>(node: &'a TaggedT
     // placeholders not being valid where the expressions are (ex. `${h}%` in a style attribute)
     Err(_) if !context.config.tagged_template_report_embedded_errors => return None,
     Err(err) => {
-      context.diagnostics.push(context::GenerateDiagnostic {
+      context.program_state.diagnostics.push(context::GenerateDiagnostic {
         message: format!(
           "Error formatting tagged template literal at line {}: {}",
           node.start_line_fast(context.program) + 1,

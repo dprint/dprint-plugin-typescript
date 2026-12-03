@@ -193,7 +193,7 @@ where
     .map(|index| &tokens[index]);
   // the parser may have recovered from a missing brace without reporting an error
   let (Some(open_brace_token), Some(close_brace_token)) = (open_brace_token, close_brace_token) else {
-    context.diagnostics.push(GenerateDiagnostic {
+    context.program_state.diagnostics.push(GenerateDiagnostic {
       message: format!(
         "Expected to find the open and close brace tokens of the body at line {}",
         opts.node.start_line_fast(context.program) + 1
@@ -400,15 +400,15 @@ pub(super) fn gen_statements<'a>(inner_range: SourceRange, stmts: BumpVec<'a, No
   items
 }
 
-/// Generates a list of statements a group at a time, which allows generating the groups, or the
-/// statements of a group that isn't sorted, with a context that has its own arena.
+/// Generates a list of statements a group at a time, or the statements of a group of other
+/// statements one at a time, which allows generating them with contexts that have their own
+/// arenas (see [`Context::start_chunk`]).
 pub(super) struct StmtsGenerator<'a> {
   inner_range: SourceRange,
   blank_lines_after_imports: Option<usize>,
   is_import_stmts: BumpVec<'a, bool>,
   stmt_groups: bumpalo::collections::vec::IntoIter<'a, StmtGroup<'a>>,
   stmt_group_len: usize,
-  stmt_group_index: usize,
   last_node: Option<SourceRange>,
   is_after_import: bool,
   // the index of the statement within the statements that aren't empty
@@ -416,19 +416,18 @@ pub(super) struct StmtsGenerator<'a> {
   previous_stmt_group_kind: Option<StmtGroupKind>,
 }
 
-/// What the statements of a group are generated with.
-pub(super) struct StmtGroupState {
+/// How the statements of a group are generated.
+pub(super) struct StmtGroupOptions<'s> {
   is_last_group: bool,
   nodes_len: usize,
-  // the blank line between groups of imports or exports separates them when sorting, so keep it
   keep_blank_line_before_group: bool,
-  subgroup_boundaries: Option<Vec<usize>>,
-  source_blank_line_counts_by_output_index: Vec<usize>,
+  subgroup_boundaries: Option<&'s [usize]>,
+  source_blank_line_counts_by_output_index: &'s [usize],
 }
 
 /// A generated statement and the separator to put before it.
 pub(super) struct GeneratedStmt<'a> {
-  pub(super) separator: Option<PrintItems<'a>>,
+  pub(super) separator: PrintItems<'a>,
   pub(super) items: PrintItems<'a>,
 }
 
@@ -451,7 +450,6 @@ impl<'a> StmtsGenerator<'a> {
       is_import_stmts,
       stmt_group_len: stmt_groups.len(),
       stmt_groups: stmt_groups.into_iter(),
-      stmt_group_index: 0,
       last_node: None,
       is_after_import: false,
       stmt_index: 0,
@@ -463,83 +461,8 @@ impl<'a> StmtsGenerator<'a> {
     self.stmt_groups.next()
   }
 
+  /// Generates the statements of the group, sorted when the group is sorted.
   pub(super) fn gen_group<'c>(&mut self, stmt_group: StmtGroup<'a>, context: &mut Context<'c>) -> PrintItems<'c>
-  where
-    'a: 'c,
-  {
-    let (mut items, mut state) = self.start_group(&stmt_group, context);
-    let nodes_len = stmt_group.nodes.len();
-    let mut generated_nodes = BumpVec::with_capacity_in(nodes_len, context.arena.bump());
-    let mut generated_line_separators = utils::VecMap::with_capacity_in(nodes_len, context.arena.bump());
-    let sorted_indexes = match stmt_group.sorted_indexes {
-      Some(indexes) => Some(indexes),
-      None => get_node_sorter(stmt_group.kind, context)
-        .map(|sorter| sorter.get_sorted_indexes(stmt_group.nodes.iter().map(|n| Some(*n)), context.program, context.arena.bump())),
-    };
-    // the separator computed at index i ends up before the node at output position i
-    // once `sort_by_sorted_indexes` runs, so the modes that keep the blank lines in
-    // the source look them up between the nodes that are adjacent in the output
-    if stmt_group.subgroup_boundaries.is_some()
-      && matches!(
-        context.config.module_import_groups_newlines_between,
-        NewlinesBetween::AlwaysAndInsideGroups | NewlinesBetween::Ignore
-      )
-    {
-      let indexes = sorted_indexes.as_ref().unwrap();
-      let mut source_index_by_output_index = vec![0; nodes_len];
-      for source_index in 0..nodes_len {
-        source_index_by_output_index[*indexes.get(source_index).unwrap_or(&source_index)] = source_index;
-      }
-      state.source_blank_line_counts_by_output_index = (0..nodes_len)
-        .map(|output_index| {
-          let previous_source_index = output_index.checked_sub(1).map(|index| source_index_by_output_index[index]);
-          let source_index = source_index_by_output_index[output_index];
-          // only keep a blank line when the nodes around it are still next to each other
-          match previous_source_index {
-            Some(previous_source_index) if previous_source_index + 1 == source_index => get_maintained_blank_line_count(
-              &stmt_group.nodes[previous_source_index],
-              &get_stmt_range_with_decorators(stmt_group.nodes[source_index]),
-              context,
-            ),
-            _ => 0,
-          }
-        })
-        .collect();
-    }
-    state.subgroup_boundaries = stmt_group.subgroup_boundaries;
-    for (i, node) in stmt_group.nodes.into_iter().enumerate() {
-      let generated = self.gen_stmt(&state, i, node, context);
-      if let Some(separator) = generated.separator {
-        generated_line_separators.insert(i, separator);
-      }
-      generated_nodes.push(generated.items);
-    }
-    // Get the generated statements/members sorted
-    let generated_nodes = match sorted_indexes {
-      Some(sorted_indexes) => sort_by_sorted_indexes(generated_nodes, sorted_indexes),
-      None => generated_nodes,
-    };
-
-    // Now combine everything
-    for (i, generated_node) in generated_nodes.into_iter().enumerate() {
-      if let Some(generated_separator) = generated_line_separators.remove(i) {
-        items.extend(generated_separator);
-      }
-      items.extend(generated_node);
-    }
-    return items;
-
-    fn get_node_sorter(group_kind: StmtGroupKind, context: &Context) -> Option<NodeSorter> {
-      match group_kind {
-        StmtGroupKind::Imports => get_node_sorter_from_order(context.config.module_sort_import_declarations, NamedTypeImportsExportsOrder::Inline),
-        StmtGroupKind::Exports => get_node_sorter_from_order(context.config.module_sort_export_declarations, NamedTypeImportsExportsOrder::Inline),
-        StmtGroupKind::Other => None,
-      }
-    }
-  }
-
-  /// Starts generating the group, returning the comments before it and what its statements are generated with.
-  pub(super) fn start_group<'c>(&mut self, stmt_group: &StmtGroup<'a>, context: &mut Context<'c>) -> (PrintItems<'c>, StmtGroupState)
   where
     'a: 'c,
   {
@@ -580,40 +503,121 @@ impl<'a> StmtsGenerator<'a> {
       }
       self.last_node = last_comment.or(self.last_node);
     }
+    // the blank line between groups of imports or exports separates them when sorting, so keep it
     let keep_blank_line_before_group = !has_stmt_group_comments
       && matches!(stmt_group.kind, StmtGroupKind::Imports | StmtGroupKind::Exports)
       && self.previous_stmt_group_kind == Some(stmt_group.kind);
     self.previous_stmt_group_kind = Some(stmt_group.kind);
-    let state = StmtGroupState {
-      is_last_group: self.stmt_group_index == self.stmt_group_len - 1,
-      nodes_len: stmt_group.nodes.len(),
-      keep_blank_line_before_group,
-      subgroup_boundaries: None,
-      source_blank_line_counts_by_output_index: Vec::new(),
+
+    let nodes_len = stmt_group.nodes.len();
+    let mut generated_nodes = BumpVec::with_capacity_in(nodes_len, context.arena.bump());
+    let mut generated_line_separators = utils::VecMap::with_capacity_in(nodes_len, context.arena.bump());
+    let has_subgroup_boundaries = stmt_group.subgroup_boundaries.is_some();
+    let sorted_indexes = match stmt_group.sorted_indexes {
+      Some(indexes) => Some(indexes),
+      None => get_node_sorter(stmt_group.kind, context)
+        .map(|sorter| sorter.get_sorted_indexes(stmt_group.nodes.iter().map(|n| Some(*n)), context.program, context.arena.bump())),
     };
-    self.stmt_group_index += 1;
-    (items, state)
+    // the separator computed at index i ends up before the node at output position i
+    // once `sort_by_sorted_indexes` runs, so the modes that keep the blank lines in
+    // the source look them up between the nodes that are adjacent in the output
+    let source_blank_line_counts_by_output_index: Vec<usize> = if has_subgroup_boundaries
+      && matches!(
+        context.config.module_import_groups_newlines_between,
+        NewlinesBetween::AlwaysAndInsideGroups | NewlinesBetween::Ignore
+      ) {
+      let indexes = sorted_indexes.as_ref().unwrap();
+      let mut source_index_by_output_index = vec![0; nodes_len];
+      for source_index in 0..nodes_len {
+        source_index_by_output_index[*indexes.get(source_index).unwrap_or(&source_index)] = source_index;
+      }
+      (0..nodes_len)
+        .map(|output_index| {
+          let previous_source_index = output_index.checked_sub(1).map(|index| source_index_by_output_index[index]);
+          let source_index = source_index_by_output_index[output_index];
+          // only keep a blank line when the nodes around it are still next to each other
+          match previous_source_index {
+            Some(previous_source_index) if previous_source_index + 1 == source_index => get_maintained_blank_line_count(
+              &stmt_group.nodes[previous_source_index],
+              &get_stmt_range_with_decorators(stmt_group.nodes[source_index]),
+              context,
+            ),
+            _ => 0,
+          }
+        })
+        .collect()
+    } else {
+      Vec::new()
+    };
+    let options = StmtGroupOptions {
+      is_last_group: self.stmt_groups.len() == 0,
+      nodes_len,
+      keep_blank_line_before_group,
+      subgroup_boundaries: stmt_group.subgroup_boundaries.as_deref(),
+      source_blank_line_counts_by_output_index: &source_blank_line_counts_by_output_index,
+    };
+    for (i, node) in stmt_group.nodes.into_iter().enumerate() {
+      let generated = self.gen_stmt(&options, i, node, context);
+      generated_line_separators.insert(i, generated.separator);
+      generated_nodes.push(generated.items);
+    }
+    // Get the generated statements/members sorted
+    let generated_nodes = match sorted_indexes {
+      Some(sorted_indexes) => sort_by_sorted_indexes(generated_nodes, sorted_indexes),
+      None => generated_nodes,
+    };
+
+    // Now combine everything
+    for (i, generated_node) in generated_nodes.into_iter().enumerate() {
+      if let Some(generated_separator) = generated_line_separators.remove(i) {
+        items.extend(generated_separator);
+      }
+      items.extend(generated_node);
+    }
+    return items;
+
+    fn get_node_sorter(group_kind: StmtGroupKind, context: &Context) -> Option<NodeSorter> {
+      match group_kind {
+        StmtGroupKind::Imports => get_node_sorter_from_order(context.config.module_sort_import_declarations, NamedTypeImportsExportsOrder::Inline),
+        StmtGroupKind::Exports => get_node_sorter_from_order(context.config.module_sort_export_declarations, NamedTypeImportsExportsOrder::Inline),
+        StmtGroupKind::Other => None,
+      }
+    }
+  }
+
+  /// Starts generating a group of other statements, whose statements can be generated one at
+  /// a time with [`StmtsGenerator::gen_stmt`] since the group has no comments before it and isn't
+  /// sorted.
+  pub(super) fn start_other_group(&mut self, stmt_group: &StmtGroup<'a>) -> StmtGroupOptions<'static> {
+    debug_assert!(stmt_group.kind == StmtGroupKind::Other);
+    self.previous_stmt_group_kind = Some(stmt_group.kind);
+    StmtGroupOptions {
+      is_last_group: self.stmt_groups.len() == 0,
+      nodes_len: stmt_group.nodes.len(),
+      keep_blank_line_before_group: false,
+      subgroup_boundaries: None,
+      source_blank_line_counts_by_output_index: &[],
+    }
   }
 
   /// Generates the statement at the index in its group.
-  pub(super) fn gen_stmt<'c>(&mut self, state: &StmtGroupState, i: usize, node: Node<'a>, context: &mut Context<'c>) -> GeneratedStmt<'c>
+  pub(super) fn gen_stmt<'c>(&mut self, options: &StmtGroupOptions, i: usize, node: Node<'a>, context: &mut Context<'c>) -> GeneratedStmt<'c>
   where
     'a: 'c,
   {
+    let mut separator_items = PrintItems::new(context.arena);
     let is_empty_stmt = matches!(node, Node::EmptyStatement(_));
     if !is_empty_stmt {
       let is_import = is_import_stmt(node);
-      let mut separator = None;
       if let Some(last_node) = &self.last_node {
-        let mut separator_items = PrintItems::new(context.arena);
         separator_items.push_signal(Signal::NewLine);
-        let mut blank_line_count = if let Some(subgroup_boundaries) = &state.subgroup_boundaries {
+        let mut blank_line_count = if let Some(subgroup_boundaries) = options.subgroup_boundaries {
           get_import_group_blank_line_count(
             i,
             last_node,
             node,
             subgroup_boundaries,
-            &state.source_blank_line_counts_by_output_index,
+            options.source_blank_line_counts_by_output_index,
             context,
           )
         } else {
@@ -622,11 +626,10 @@ impl<'a> StmtsGenerator<'a> {
             _ => get_maintained_blank_line_count(last_node, &get_stmt_range_with_decorators(node), context),
           }
         };
-        if i == 0 && state.keep_blank_line_before_group {
+        if i == 0 && options.keep_blank_line_before_group {
           blank_line_count = blank_line_count.max(1);
         }
         push_blank_lines(&mut separator_items, blank_line_count);
-        separator = Some(separator_items);
       }
       // the forced blank lines after the imports go before the comments that are before the
       // semicolon on a later line, since those comments are with the next statement when formatted again
@@ -647,7 +650,10 @@ impl<'a> StmtsGenerator<'a> {
       context.end_statement_or_member_lns.pop();
 
       self.last_node = Some(generated.last_range);
-      GeneratedStmt { separator, items }
+      GeneratedStmt {
+        separator: separator_items,
+        items,
+      }
     } else {
       let generated = gen_empty_stmt_or_member_comments(node, self.last_node.as_ref(), context);
       if generated.has_leading_comments {
@@ -655,11 +661,11 @@ impl<'a> StmtsGenerator<'a> {
       }
 
       // ensure if this is last that it generates the trailing comment statements
-      if state.is_last_group && i == state.nodes_len - 1 {
+      if options.is_last_group && i == options.nodes_len - 1 {
         self.last_node = Some(node.range());
       }
       GeneratedStmt {
-        separator: None,
+        separator: separator_items,
         items: generated.items,
       }
     }

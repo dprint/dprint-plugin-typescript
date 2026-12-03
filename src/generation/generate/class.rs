@@ -529,7 +529,7 @@ fn check_dropped_modifiers<'a>(node: Node<'a>, decorators: &[Decorator<'a>], key
     .iter()
     .find(|t| matches!(t.kind, TokenKind::Default | TokenKind::Const | TokenKind::In | TokenKind::Out));
   if let Some(token) = dropped_modifier {
-    context.diagnostics.push(GenerateDiagnostic {
+    context.program_state.diagnostics.push(GenerateDiagnostic {
       message: format!(
         "The '{}' modifier cannot be used on a class member at line {}",
         token.text_fast(context.program),

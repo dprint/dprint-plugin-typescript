@@ -3,6 +3,9 @@
 //! reset, so the print items of only a few chunks are in memory at once, which also keeps them
 //! in the cache while printing.
 
+use dprint_core::formatting::PrintPartError;
+use dprint_core::formatting::PrintedText;
+
 use super::*;
 
 /// The length of the source of the statements that are generated and printed together, which
@@ -13,63 +16,68 @@ use super::*;
 /// file at once, while chunks of 128 KB or more were slower and used more memory than 32 KB.
 const CHUNK_LEN: u32 = 32 * 1024;
 
-/// The state for generating the statements of large lists a chunk at a time.
-pub(crate) struct Streaming {
-  print_options: PrintOptions,
-  chunk_len: u32,
-  /// The pool to create the arenas of the chunks from.
-  arena_pool: Option<ArenaPool>,
-  /// Why a chunk couldn't be printed on its own, in which case the file needs to be formatted
-  /// without generating it in chunks.
-  pub error: Option<PrintPartError>,
-}
-
-impl Streaming {
-  pub fn new(print_options: PrintOptions, arena_pool: Option<ArenaPool>) -> Self {
-    Self {
-      print_options,
-      chunk_len: chunk_len(),
-      arena_pool,
-      error: None,
+/// Formats a large file with the statements of its large lists generated and printed a chunk at
+/// a time, which uses much less memory.
+///
+/// Returns `None` when the file isn't large or a chunk couldn't be printed on its own, in which
+/// case the file needs to be formatted at once instead.
+pub(crate) fn format_streamed<'a>(
+  arena: &'a Arena,
+  arena_pool: Option<&'a ArenaPool>,
+  program: ProgramInfo<'a>,
+  config: &'a Configuration,
+  external_formatter: Option<&'a ExternalFormatter<'a>>,
+  print_options: &'a PrintOptions,
+) -> crate::Result<Option<String>> {
+  let chunk_len = chunk_len();
+  if program.text().len() < chunk_len as usize {
+    return Ok(None);
+  }
+  let streaming = Streaming {
+    print_options,
+    arena_pool,
+    chunk_len,
+    error: Cell::new(None),
+  };
+  let print_items = generate_with_streaming(arena, program, config, external_formatter, Some(&streaming));
+  let mut printed = PrintedText::new(0, print_options.output_capacity);
+  let result = match streaming.error.get() {
+    Some(error) => Err(error),
+    None => printed.print(print_items?, print_options),
+  };
+  match result {
+    Ok(()) => Ok(Some(printed.into_text())),
+    Err(_) => {
+      #[cfg(test)]
+      test::FALLBACKS.set(test::FALLBACKS.get() + 1);
+      Ok(None)
     }
   }
+}
 
-  pub fn print_options(&self) -> &PrintOptions {
-    &self.print_options
-  }
+/// The state for generating the statements of large lists a chunk at a time.
+pub(crate) struct Streaming<'a> {
+  print_options: &'a PrintOptions,
+  /// The pool to create the arenas of the chunks from.
+  arena_pool: Option<&'a ArenaPool>,
+  chunk_len: u32,
+  /// Why a chunk couldn't be printed on its own, which stops generating the file in chunks.
+  error: Cell<Option<PrintPartError>>,
 }
 
 /// Statements that are generated a chunk at a time.
 #[derive(Clone, Copy)]
-pub(crate) struct StreamedList {
+pub(crate) struct StreamedList<'a> {
+  streaming: &'a Streaming<'a>,
   /// The start of the program or function body the statements are in.
   owner_start: SourcePos,
   /// The indentation level the statements are printed at.
   indent_level: u8,
 }
 
-/// Whether the file is large enough for its statements to be generated a chunk at a time.
-pub(crate) fn is_streamed_file(program: ProgramInfo) -> bool {
-  program.text().len() >= chunk_len() as usize
-}
-
-/// Generates the statements of the program, a chunk at a time when generating a large file
-/// with streaming.
+/// Generates the statements of the program, a chunk at a time when streaming a large program.
 pub(super) fn gen_program_statements<'a>(range: SourceRange, stmts: BumpVec<'a, Node<'a>>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let list = u8::try_from(context.config.file_indent_level)
-    .ok()
-    .filter(|_| {
-      context
-        .streaming
-        .as_ref()
-        .is_some_and(|streaming| range.end - range.start >= streaming.chunk_len as usize)
-        && has_statement(stmts.iter().copied())
-    })
-    .map(|indent_level| StreamedList {
-      owner_start: range.start,
-      indent_level,
-    });
-  match list {
+  match get_program_streamed_list(range, &stmts, context) {
     Some(list) => gen_streamed_statements(list, range, stmts, context),
     None => gen_statements(range, stmts, context),
   }
@@ -81,10 +89,9 @@ pub(super) fn gen_program_statements<'a>(range: SourceRange, stmts: BumpVec<'a, 
 ///
 /// This needs to be called before the body's block is generated, since that takes whether
 /// the body of an immediately invoked function expression is indented.
-pub(super) fn get_function_body_streamed_list<'a>(node: &'a FunctionBody<'a>, context: &Context<'a>) -> Option<StreamedList> {
+pub(super) fn get_function_body_streamed_list<'a>(node: &'a FunctionBody<'a>, context: &Context<'a>) -> Option<StreamedList<'a>> {
   let parent_list = context.streamed_list?;
-  let streaming = context.streaming.as_ref()?;
-  if node.span.size() < streaming.chunk_len || streaming.error.is_some() {
+  if node.span.size() < parent_list.streaming.chunk_len {
     return None;
   }
   let mut child = node.into_node();
@@ -113,6 +120,7 @@ pub(super) fn get_function_body_streamed_list<'a>(node: &'a FunctionBody<'a>, co
     parent_list.indent_level.checked_add(1)?
   };
   Some(StreamedList {
+    streaming: parent_list.streaming,
     owner_start: node.start(),
     indent_level,
   })
@@ -120,78 +128,136 @@ pub(super) fn get_function_body_streamed_list<'a>(node: &'a FunctionBody<'a>, co
 
 /// Generates the statements a chunk at a time, returning their printed text.
 pub(super) fn gen_streamed_statements<'a>(
-  list: StreamedList,
+  list: StreamedList<'a>,
   inner_range: SourceRange,
   stmts: BumpVec<'a, Node<'a>>,
   context: &mut Context<'a>,
 ) -> PrintItems<'a> {
-  let streaming = context.streaming.as_ref().unwrap();
-  let chunk_len = streaming.chunk_len as usize;
-  let mut arena = match &streaming.arena_pool {
-    Some(arena_pool) => arena_pool.create_arena(),
-    None => Arena::new(),
-  };
-  // the printed text is usually about as long as the statements
-  let len = inner_range.end - inner_range.start;
-  let mut printed = PrintedText::new(list.indent_level, len + len / 8);
-  let mut generator = StmtsGenerator::new(inner_range, stmts, context);
-  let result = gen_chunks(list, chunk_len, &mut generator, &mut arena, &mut printed, context);
-  drop(arena);
   let mut items = PrintItems::new(context.arena);
-  match result {
-    Ok(()) => {
+  match print_chunks(list, inner_range, stmts, context) {
+    Ok(printed) => {
       #[cfg(test)]
       test::STREAMED_LISTS.set(test::STREAMED_LISTS.get() + 1);
-      items.push_printed_text(&printed)
+      items.push_printed_text(&printed);
     }
-    Err(error) => context.streaming.as_mut().unwrap().error = Some(error),
+    // the file is formatted again at once, so the statements are left out
+    Err(error) => list.streaming.error.set(Some(error)),
   }
   items
 }
 
-fn gen_chunks<'a>(
-  list: StreamedList,
-  chunk_len: usize,
-  generator: &mut StmtsGenerator<'a>,
-  arena: &mut Arena,
-  printed: &mut PrintedText,
+fn get_program_streamed_list<'a>(range: SourceRange, stmts: &[Node<'a>], context: &Context<'a>) -> Option<StreamedList<'a>> {
+  let streaming = context.streaming?;
+  if range.end - range.start < streaming.chunk_len as usize || !has_statement(stmts.iter().copied()) {
+    return None;
+  }
+  Some(StreamedList {
+    streaming,
+    owner_start: range.start,
+    // the indentation level of printed text is a byte
+    indent_level: u8::try_from(context.config.file_indent_level).ok()?,
+  })
+}
+
+fn print_chunks<'a>(
+  list: StreamedList<'a>,
+  inner_range: SourceRange,
+  stmts: BumpVec<'a, Node<'a>>,
   context: &mut Context<'a>,
-) -> Result<(), PrintPartError> {
+) -> Result<PrintedText, PrintPartError> {
+  let mut printer = ChunkPrinter::new(list, inner_range);
+  let mut generator = StmtsGenerator::new(inner_range, stmts, context);
   while let Some(stmt_group) = generator.next_group() {
-    if stmt_group.kind != StmtGroupKind::Other {
-      // the statements of the group are sorted, so they're generated at once
-      context.gen_chunk(arena, list, printed, |context, _| generator.gen_group(stmt_group, context))?;
-      continue;
-    }
-    let mut state = None;
-    let mut nodes = stmt_group.nodes.iter().copied().enumerate().peekable();
-    while let Some((_, first_node)) = nodes.peek() {
-      let chunk_start = first_node.start();
-      context.gen_chunk(arena, list, printed, |context, _| {
-        let mut items = PrintItems::new(context.arena);
-        let state = match &mut state {
-          Some(state) => state,
-          None => {
-            let (start_items, group_state) = generator.start_group(&stmt_group, context);
-            items.extend(start_items);
-            state.insert(group_state)
-          }
-        };
-        for (i, node) in nodes.by_ref() {
-          let generated = generator.gen_stmt(state, i, node, context);
-          if let Some(separator) = generated.separator {
-            items.extend(separator);
-          }
-          items.extend(generated.items);
-          if node.end() - chunk_start >= chunk_len {
-            break;
-          }
-        }
-        items
-      })?;
+    if stmt_group.kind == StmtGroupKind::Other {
+      print_other_group_chunks(&mut printer, &mut generator, stmt_group, context)?;
+    } else {
+      // the imports or exports are generated at once since they can be sorted
+      printer.print(&mut generator, context, |generator, context| generator.gen_group(stmt_group, context))?;
     }
   }
-  context.gen_chunk(arena, list, printed, |context, _| generator.gen_end(context))
+  printer.print(&mut generator, context, |generator, context| generator.gen_end(context))?;
+  Ok(printer.printed)
+}
+
+/// Prints the statements of a group of other statements in chunks whose source is at least the
+/// chunk length, except for the last one.
+fn print_other_group_chunks<'a>(
+  printer: &mut ChunkPrinter<'a>,
+  generator: &mut StmtsGenerator<'a>,
+  stmt_group: StmtGroup<'a>,
+  context: &mut Context<'a>,
+) -> Result<(), PrintPartError> {
+  let options = generator.start_other_group(&stmt_group);
+  let nodes = &stmt_group.nodes;
+  let chunk_len = printer.list.streaming.chunk_len as usize;
+  let mut chunk_start_index = 0;
+  while chunk_start_index < nodes.len() {
+    let chunk_start = nodes[chunk_start_index].start();
+    let chunk_end_index = match nodes[chunk_start_index..].iter().position(|node| node.end() - chunk_start >= chunk_len) {
+      Some(index) => chunk_start_index + index + 1,
+      None => nodes.len(),
+    };
+    printer.print(generator, context, |generator, context| {
+      let mut items = PrintItems::new(context.arena);
+      for (i, node) in nodes.iter().enumerate().take(chunk_end_index).skip(chunk_start_index) {
+        let generated = generator.gen_stmt(&options, i, *node, context);
+        items.extend(generated.separator);
+        items.extend(generated.items);
+      }
+      items
+    })?;
+    chunk_start_index = chunk_end_index;
+  }
+  Ok(())
+}
+
+/// Prints the statements of a list a chunk at a time, generating each chunk in an arena that's
+/// reset once the chunk is printed.
+struct ChunkPrinter<'a> {
+  list: StreamedList<'a>,
+  arena: Arena,
+  printed: PrintedText,
+}
+
+impl<'a> ChunkPrinter<'a> {
+  fn new(list: StreamedList<'a>, inner_range: SourceRange) -> Self {
+    let arena = match list.streaming.arena_pool {
+      Some(arena_pool) => arena_pool.create_arena(),
+      None => Arena::new(),
+    };
+    // the printed text is usually about as long as the statements
+    let len = inner_range.end - inner_range.start;
+    Self {
+      list,
+      arena,
+      printed: PrintedText::new(list.indent_level, len + len / 8),
+    }
+  }
+
+  /// Generates the print items of a chunk with a context for the chunk, then prints them as the
+  /// next part of the text.
+  ///
+  /// The generator is passed to `gen_items` for the lifetime of the chunk, which tells the compiler
+  /// that what it has from the program outlives the chunk, while that lifetime being higher-ranked
+  /// ensures nothing from the chunk outlives the arena being reset.
+  fn print(
+    &mut self,
+    generator: &mut StmtsGenerator<'a>,
+    context: &mut Context<'a>,
+    gen_items: impl for<'c> FnOnce(&'c mut StmtsGenerator<'a>, &mut Context<'c>) -> PrintItems<'c>,
+  ) -> Result<(), PrintPartError> {
+    let mut chunk = context.start_chunk(&self.arena, self.list);
+    let items = gen_items(generator, &mut chunk);
+    let streaming = self.list.streaming;
+    let result = match streaming.error.get() {
+      // a list of statements in the chunk couldn't be printed on its own
+      Some(error) => Err(error),
+      None => self.printed.print(items, streaming.print_options),
+    };
+    context.finish_chunk(chunk);
+    self.arena.reset();
+    result
+  }
 }
 
 /// Whether there's a statement other than an empty statement, which is needed for the
@@ -209,7 +275,7 @@ fn chunk_len() -> u32 {
 }
 
 #[cfg(test)]
-pub(crate) mod test {
+mod test {
   use std::cell::Cell;
 
   use crate::configuration::Configuration;
@@ -219,7 +285,7 @@ pub(crate) mod test {
   thread_local! {
     pub(super) static CHUNK_LEN: Cell<Option<u32>> = const { Cell::new(None) };
     pub(super) static STREAMED_LISTS: Cell<usize> = const { Cell::new(0) };
-    pub(crate) static FALLBACKS: Cell<usize> = const { Cell::new(0) };
+    pub(super) static FALLBACKS: Cell<usize> = const { Cell::new(0) };
   }
 
   #[test]
@@ -308,9 +374,10 @@ pub(crate) mod test {
     // the blank lines kept at the start of the body depend on whether it printed anything
     let config = ConfigurationBuilder::new().block_padding(configuration::BlockPadding::Maintain).build();
     let text = "function a() {\n\n  b();\n\n}\nc();\n";
-    let (streamed, fallbacks) = format_with_chunk_len(text, &config, 1);
-    assert_eq!(fallbacks, 1);
-    assert_eq!(streamed, format_with_chunk_len(text, &config, u32::MAX).0);
+    FALLBACKS.set(0);
+    let streamed = format_with_chunk_len(text, &config, 1);
+    assert_eq!(FALLBACKS.get(), 1);
+    assert_eq!(streamed, format_with_chunk_len(text, &config, u32::MAX));
   }
 
   #[test]
@@ -364,20 +431,19 @@ pub(crate) mod test {
   }
 
   fn assert_streamed_with(text: &str, config: &Configuration, streamed_lists: usize) {
-    let expected = format_with_chunk_len(text, config, u32::MAX).0;
+    let expected = format_with_chunk_len(text, config, u32::MAX);
     STREAMED_LISTS.set(0);
-    let (streamed, fallbacks) = format_with_chunk_len(text, config, 1);
-    assert_eq!(streamed, expected);
-    assert_eq!(fallbacks, 0);
+    FALLBACKS.set(0);
+    assert_eq!(format_with_chunk_len(text, config, 1), expected);
+    assert_eq!(FALLBACKS.get(), 0);
     assert_eq!(STREAMED_LISTS.get(), streamed_lists);
   }
 
-  fn format_with_chunk_len(text: &str, config: &Configuration, chunk_len: u32) -> (String, usize) {
+  fn format_with_chunk_len(text: &str, config: &Configuration, chunk_len: u32) -> String {
     CHUNK_LEN.set(Some(chunk_len));
-    FALLBACKS.set(0);
     let result = format(text, config, None);
     CHUNK_LEN.set(None);
-    (result, FALLBACKS.get())
+    result
   }
 
   fn format(text: &str, config: &Configuration, arena_pool: Option<&dprint_core::formatting::ArenaPool>) -> String {

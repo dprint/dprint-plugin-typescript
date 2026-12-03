@@ -102,7 +102,7 @@ pub(super) fn check_dropped_this_param<'a>(parameters_range: Option<SourceRange>
   // it's the first parameter, which is after the open paren when that's in the range
   let this_token = parameters_range.tokens_fast(context.program).iter().take(2).find(|t| t.kind == TokenKind::This);
   if let Some(token) = this_token {
-    context.diagnostics.push(GenerateDiagnostic {
+    context.program_state.diagnostics.push(GenerateDiagnostic {
       message: format!(
         "A constructor cannot have a `this` parameter at line {}",
         token.start_line_fast(context.program) + 1
