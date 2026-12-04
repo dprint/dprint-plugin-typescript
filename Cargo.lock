@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "dprint-plugin-typescript"
-version = "0.103.3"
+version = "0.103.4"
 dependencies = [
  "capacity_builder",
  "dprint-core 0.80.4",
