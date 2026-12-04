@@ -3,7 +3,6 @@ name = "dprint-plugin-typescript"
 version = "0.103.1"
 authors = ["David Sherret <dsherret@gmail.com>"]
 edition = "2024"
-homepage = "https://github.com/dprint/dprint-plugin-typescript"
 keywords = ["formatting", "formatter", "typescript", "javascript"]
 license = "MIT"
 repository = "https://github.com/dprint/dprint-plugin-typescript"
