@@ -1151,11 +1151,14 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
           }
         } else if i + 1 < types_count {
           // the comments after a separator at the end of this line stay on this line when
-          // the separator moves to the start of the next line (ex. `A | // comment\nB`)
+          // the separator moves to the start of the next line (ex. `A | // comment\nB`), while
+          // the ones after a separator that starts a line are about the type after it
+          // (ex. `A\n| // comment\nB`), so they stay with it
           let next_type = &node.types[i + 1];
           let next_separator_token = context.token_finder.get_previous_token_if_operator(&next_type.range(), separator_kind);
           if let Some(next_separator_token) = next_separator_token
             && next_separator_token.start_line_fast(context.program) < next_type.start_line_fast(context.program)
+            && next_separator_token.start_line_fast(context.program) == type_node.end_line_fast(context.program)
           {
             items.extend(gen_trailing_comments_same_line(&next_separator_token.range(), context));
           }
