@@ -1,0 +1,10 @@
+~~ alignAssignments: true ~~
+== should align a statement in the range with the statements around it ==
+const a   = 1;
+[|const  bb  =  2;|]
+const ccc = 3;
+
+[expect]
+const a   = 1;
+[|const bb  = 2;|]
+const ccc = 3;

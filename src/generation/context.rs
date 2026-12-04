@@ -119,6 +119,10 @@ pub struct Context<'a> {
 pub struct ProgramState {
   handled_comments: HandledComments,
   pub diagnostics: Vec<GenerateDiagnostic>,
+  /// The spaces that align the values of the members of a group (ex. consecutive object
+  /// properties), keyed by the start of the node after the operator (the type annotation
+  /// for a `:` of a type).
+  align_paddings: FxHashMap<SourcePos, super::generate::AlignPadding>,
   /// Used for ensuring nodes are parsed in order.
   #[cfg(debug_assertions)]
   pub last_generated_node_pos: SourcePos,
@@ -178,6 +182,7 @@ impl<'a> Context<'a> {
       program_state: ProgramState {
         handled_comments: HandledComments::new(program),
         diagnostics: Vec::new(),
+        align_paddings: FxHashMap::default(),
         #[cfg(debug_assertions)]
         last_generated_node_pos: SourcePos::START,
       },
@@ -315,6 +320,15 @@ impl<'a> Context<'a> {
 
   pub fn take_expr_stmt_single_line_parent_brace_ref(&mut self) -> Option<ConditionReference> {
     self.expr_stmt_single_line_parent_brace_ref.take()
+  }
+
+  pub fn store_align_padding(&mut self, value_start: SourcePos, padding: super::generate::AlignPadding) {
+    self.program_state.align_paddings.insert(value_start, padding);
+  }
+
+  /// Takes the spaces that align the value at this start with the values of the other members in its group.
+  pub fn take_align_padding(&mut self, node: &impl SourceRanged) -> Option<super::generate::AlignPadding> {
+    self.program_state.align_paddings.remove(&node.start())
   }
 
   /// Takes whether the object or array at this start ignores the newline after its open token.

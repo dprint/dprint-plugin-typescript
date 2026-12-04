@@ -329,10 +329,12 @@ pub(super) fn gen_interface_body<'a>(node: &'a TSInterfaceBody<'a>, context: &mu
     node,
     |node| use_consistent_quotes_for_members(node.body.iter().map(|n| n.into_node())),
     |context, node| {
+      let members: BumpVec<'a, Node<'a>> = node.body.iter().map(|x| x.into_node()).collect_in(context.arena.bump());
+      store_align_paddings(&members, true, context);
       gen_membered_body(
         GenMemberedBodyOptions {
           node: node.into_node(),
-          members: node.body.iter().map(|x| x.into_node()).collect_in(context.arena.bump()),
+          members,
           start_header_lsil,
           brace_position: context.config.interface_declaration_brace_position,
           block_padding: context.config.interface_declaration_block_padding,
@@ -395,10 +397,12 @@ pub(super) fn gen_type_lit<'a>(node: &'a TSTypeLiteral<'a>, context: &mut Contex
     node,
     |node| use_consistent_quotes_for_members(node.members.iter().map(|n| n.into_node())),
     |context, node| {
+      let members: BumpVec<'a, Node<'a>> = node.members.iter().map(|m| m.into_node()).collect_in(context.arena.bump());
+      store_align_paddings(&members, true, context);
       gen_object_like_node(
         GenObjectLikeNodeOptions {
           node: node.into_node(),
-          members: node.members.iter().map(|m| m.into_node()).collect_in(context.arena.bump()),
+          members,
           separator: Separator {
             single_line: Some(semi_colon_or_comma_to_separator_value(
               context.config.type_literal_separator_kind_single_line,

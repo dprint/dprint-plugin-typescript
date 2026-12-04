@@ -1404,8 +1404,10 @@ pub(super) fn gen_assignment_like_with_token<'a>(
 ) -> PrintItems<'a> {
   let use_new_line_group = get_use_new_line_group(expr);
   let mut items = PrintItems::new(context.arena);
+  let align_padding = context.take_align_padding(&expr);
 
   if op.text != ":" {
+    items.extend(gen_align_padding(align_padding, context));
     items.push_space();
   }
   items.push_sc(op);
@@ -1494,6 +1496,9 @@ pub(super) fn gen_assignment_like_with_token<'a>(
     // set back after because an assignment can be within the header of an assigned arrow function (ex. `(a = b) => [c]`)
     let arrow_array_body_start = get_arrow_array_body_with_kept_line_breaks(expr, context.config);
     let previous_arrow_array_body_start = std::mem::replace(&mut context.assignment_arrow_array_body_start, arrow_array_body_start);
+    if op.text == ":" {
+      items.extend(gen_align_padding(align_padding, context));
+    }
     let assignment = gen_node(expr, context);
     context.assignment_arrow_array_body_start = previous_arrow_array_body_start;
     let assignment = if had_op_trailing_comments {
