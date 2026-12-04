@@ -1151,11 +1151,14 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
           }
         } else if i + 1 < types_count {
           // the comments after a separator at the end of this line stay on this line when
-          // the separator moves to the start of the next line (ex. `A | // comment\nB`)
+          // the separator moves to the start of the next line (ex. `A | // comment\nB`), while
+          // the ones after a separator that starts a line are about the type after it
+          // (ex. `A\n| // comment\nB`), so they stay with it
           let next_type = &node.types[i + 1];
           let next_separator_token = context.token_finder.get_previous_token_if_operator(&next_type.range(), separator_kind);
           if let Some(next_separator_token) = next_separator_token
             && next_separator_token.start_line_fast(context.program) < next_type.start_line_fast(context.program)
+            && next_separator_token.start_line_fast(context.program) == type_node.end_line_fast(context.program)
           {
             items.extend(gen_trailing_comments_same_line(&next_separator_token.range(), context));
           }
@@ -1214,18 +1217,27 @@ pub(super) fn gen_union_or_intersection_type<'a>(node: UnionOrIntersectionType<'
     }
   }
 
-  /// Gets the comments between a separator and the type after it that are on the lines
-  /// between the two.
+  /// Gets the comments between a separator and the type after it that go on their own lines
+  /// before the separator, which are the ones on the lines between the two, and when the
+  /// separator starts a line, the ones after it on its line (ex. `A\n| // comment\nB`), since
+  /// those are about the type after it.
   fn get_own_line_comments_after_separator<'a>(separator_token: &TokenAndSpan, type_node: &TSType<'a>, context: &Context<'a>) -> BumpVec<'a, &'a Comment<'a>> {
     let program = context.program;
     let separator_line = separator_token.end_line_fast(program);
     let type_start_line = type_node.start_line_fast(program);
-    // the comments on the separator's line are generated with the previous type and
-    // the block comments beside the type are generated with it
+    let separator_starts_line = context
+      .token_finder
+      .get_previous_token(&separator_token.range())
+      .is_none_or(|token| token.end_line_fast(program) < separator_token.start_line_fast(program));
+    let includes_separator_line = separator_starts_line && type_start_line > separator_line;
+    // otherwise the comments on the separator's line are generated with the previous type,
+    // and the block comments beside the type are generated with it
     let mut comments = type_node
       .leading_comments_fast(program)
       .filter(|comment| {
-        comment.start_line_fast(program) > separator_line && (comment.kind == CommentKind::Line || comment.end_line_fast(program) < type_start_line)
+        let start_line = comment.start_line_fast(program);
+        (start_line > separator_line || includes_separator_line && start_line == separator_line)
+          && (comment.kind == CommentKind::Line || comment.end_line_fast(program) < type_start_line)
       })
       .collect_in::<BumpVec<_>>(context.arena.bump());
     comments.sort_by_key(|comment| comment.start());
