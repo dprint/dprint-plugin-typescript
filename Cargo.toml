@@ -1,6 +1,6 @@
 [package]
 name = "dprint-plugin-typescript"
-version = "0.103.2"
+version = "0.103.3"
 authors = ["David Sherret <dsherret@gmail.com>"]
 edition = "2024"
 keywords = ["formatting", "formatter", "typescript", "javascript"]
