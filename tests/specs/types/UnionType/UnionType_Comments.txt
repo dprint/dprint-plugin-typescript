@@ -85,7 +85,7 @@ export type N = A.ONE | /* Second */ A.TWO | A.THREE;
 export type M = A.ONE | A.TWO /* Second */ | A.THREE;
 export type N = A.ONE | /* Second */ A.TWO | A.THREE;
 
-== should keep the comments after a separator at the start of a line with the type after it ==
+== should move the comments after a separator at the start of a line before it, with the type after it ==
 type ScopeType =
     // The public scope.
     | "default"
@@ -98,7 +98,7 @@ type ScopeType =
 type ScopeType =
     // The public scope.
     | "default"
-    | // Limits the scope to a single user.
-    "user"
-    | // Limits the scope to a group.
-    "group";
+    // Limits the scope to a single user.
+    | "user"
+    // Limits the scope to a group.
+    | "group";
