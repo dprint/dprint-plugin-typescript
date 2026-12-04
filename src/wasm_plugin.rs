@@ -7,6 +7,7 @@ use dprint_core::plugins::CheckConfigUpdatesMessage;
 use dprint_core::plugins::ConfigChange;
 use dprint_core::plugins::ConfigChangeKind;
 use dprint_core::plugins::CriticalFormatError;
+use dprint_core::plugins::FileEncoding;
 use dprint_core::plugins::FileMatchingInfo;
 use dprint_core::plugins::FormatError;
 use dprint_core::plugins::FormatResult;
@@ -15,6 +16,7 @@ use dprint_core::plugins::PluginResolveConfigurationResult;
 use dprint_core::plugins::SyncFormatRequest;
 use dprint_core::plugins::SyncHostFormatRequest;
 use dprint_core::plugins::SyncPluginHandler;
+use dprint_core::plugins::decode_file_bytes;
 
 use super::FormatMemory;
 use super::configuration::Configuration;
@@ -95,9 +97,16 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
   }
 
   fn format(&mut self, request: SyncFormatRequest<Configuration>, format_with_host: impl FnMut(SyncHostFormatRequest) -> FormatResult) -> FormatResult {
-    // `String::from_utf8` reuses the buffer, but going to an `Arc<str>` has to
+    // decoding UTF-8 reuses the buffer, but going to an `Arc<str>` has to
     // copy because the allocation needs room for the reference count
-    let file_text = String::from_utf8(request.file_bytes)?;
+    let (file_text, encoding) = decode_file_bytes(request.file_bytes)?;
+    let range = request.range.and_then(|range| match encoding {
+      FileEncoding::Utf8 => Some(range),
+      // the range is in the file's bytes, which start with the 3 byte BOM
+      FileEncoding::Utf8Bom => Some(range.start.saturating_sub(3)..range.end.saturating_sub(3)),
+      // the range's byte offsets don't map to the decoded text, so the whole file is formatted
+      FileEncoding::Utf16Le | FileEncoding::Utf16Be => None,
+    });
     // the external formatter can only be called by reference
     let format_with_host = RefCell::new(format_with_host);
     // a critical error (ex. the host is shutting down) only reaches the formatter
@@ -123,7 +132,7 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
       external_formatter: Some(&external_formatter),
       memory: &self.memory,
     };
-    let result = match request.range {
+    let result = match range {
       Some(range) => super::format_text_range(options, range),
       None => super::format_text(options),
     };
@@ -131,7 +140,7 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
       return Err(err);
     }
     let maybe_text = result.map_err(FormatError::new)?;
-    Ok(maybe_text.map(|t| t.into_bytes()))
+    Ok(maybe_text.map(|t| encoding.encode(t)))
   }
 }
 
