@@ -43,8 +43,6 @@ pub use generation::with_streaming_chunk_len;
 #[cfg(feature = "tracing")]
 pub use format_text::trace_file;
 
-#[cfg(any(test, all(feature = "wasm", target_arch = "wasm32", target_os = "unknown")))]
-mod file_bytes;
 #[cfg(feature = "wasm")]
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod wasm_plugin;

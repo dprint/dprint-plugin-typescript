@@ -15,6 +15,7 @@ use dprint_core::plugins::PluginResolveConfigurationResult;
 use dprint_core::plugins::SyncFormatRequest;
 use dprint_core::plugins::SyncHostFormatRequest;
 use dprint_core::plugins::SyncPluginHandler;
+use dprint_core::plugins::format_file_bytes_as_text;
 
 use super::FormatMemory;
 use super::configuration::Configuration;
@@ -112,7 +113,7 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
         }
       }
     };
-    super::file_bytes::format_file_bytes(request.file_bytes, request.range, |file_text, range| {
+    format_file_bytes_as_text(request.file_bytes, request.range, |file_text, range| {
       // going to an `Arc<str>` has to copy because the allocation needs room for the reference count
       let options = super::FormatTextOptions {
         path: request.file_path,
