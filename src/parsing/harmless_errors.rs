@@ -360,12 +360,14 @@ mod test {
   use std::path::PathBuf;
   use std::process::Command;
 
+  use oxc_allocator::Allocator;
+
   use super::*;
   use crate::FormatTextOptions;
   use crate::configuration::ConfigurationBuilder;
   use crate::format_text;
   use crate::parsing::ParseOptions;
-  use crate::parsing::ParsedSource;
+  use crate::parsing::ParsedProgram;
   use crate::parsing::parse_program;
 
   /// The names of the errors in oxc's parser that aren't formatted through, which are fatal, lose
@@ -889,8 +891,9 @@ mod test {
   fn formats_through_harmless_errors_without_losing_code() {
     let mut seen = BTreeSet::new();
     for (name, file_name, text) in HARMLESS_SAMPLES {
-      let source = parse(file_name, text).unwrap_or_else(|err| panic!("{name} didn't parse: {text}\n{err}"));
-      let is_sampled = source.diagnostics().iter().any(|d| {
+      let allocator = Allocator::default();
+      let source = parse(&allocator, file_name, text).unwrap_or_else(|err| panic!("{name} didn't parse: {text}\n{err}"));
+      let is_sampled = source.diagnostics.iter().any(|d| {
         HARMLESS_ERRORS
           .iter()
           .any(|(error_name, pattern)| error_name == name && matches_pattern(d.message(), pattern))
@@ -899,7 +902,9 @@ mod test {
       seen.insert(*name);
 
       let formatted = format(file_name, text);
-      let formatted_source = parse(file_name, &formatted).unwrap_or_else(|err| panic!("{name} formatted to invalid code: {formatted}\n{err}"));
+      let formatted_allocator = Allocator::default();
+      let formatted_source =
+        parse(&formatted_allocator, file_name, &formatted).unwrap_or_else(|err| panic!("{name} formatted to invalid code: {formatted}\n{err}"));
       let mut lost = token_counts::get_lost(&count(&source), &count(&formatted_source));
       // formatting removes these because they're redundant
       if matches!(*name, "type_modifier_on_named_type_import" | "type_modifier_on_named_type_export") {
@@ -925,13 +930,13 @@ mod test {
     assert!(!matches_pattern("a", "a*a"));
   }
 
-  fn parse(file_name: &str, text: &str) -> crate::Result<ParsedSource> {
-    parse_program(ParseOptions {
+  fn parse<'a>(allocator: &'a Allocator, file_name: &'a str, text: &'a str) -> crate::Result<ParsedProgram<'a>> {
+    let options = ParseOptions {
       path: Path::new(file_name),
       extension: None,
-      text: text.into(),
-      allocator_pool: None,
-    })
+      text,
+    };
+    parse_program(allocator, options)
   }
 
   fn format(file_name: &str, text: &str) -> String {
@@ -939,7 +944,7 @@ mod test {
     let result = format_text(FormatTextOptions {
       path: Path::new(file_name),
       extension: None,
-      text: text.into(),
+      text,
       config: &config,
       external_formatter: None,
       memory: &crate::FormatMemory::new(),
@@ -947,8 +952,8 @@ mod test {
     result.unwrap().unwrap_or_else(|| text.to_string())
   }
 
-  fn count(source: &ParsedSource) -> BTreeMap<String, usize> {
-    source.with_program(token_counts::count)
+  fn count(parsed: &ParsedProgram) -> BTreeMap<String, usize> {
+    token_counts::count(&parsed.program, &parsed.tokens)
   }
 
   /// The errors in the source code of the version of oxc's parser that's being used.
