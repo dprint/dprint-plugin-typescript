@@ -18,7 +18,7 @@ use crate::FormatError;
 use crate::ast::SourceTextInfo;
 
 /// A parse that failed, with the text back so it can be parsed another way.
-pub(super) struct ParseFailure {
+pub(crate) struct ParseFailure {
   pub error: FormatError,
   pub text: String,
 }

@@ -24,6 +24,7 @@ use super::generation::get_stmt_range_with_decorators;
 use super::parsing::ParseOptions;
 use super::parsing::ParsedSource;
 use super::parsing::parse_program;
+use super::parsing::parse_program_or_text;
 use super::utils::file_text_has_ignore_comment;
 
 /// Formats only the part of the text within the provided byte range.
@@ -116,23 +117,26 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
   })?;
   let (levels, formatted) = match original {
     // like `format_text`, formatting the whole file removes the byte order mark
-    OriginalFormat::WholeFile(formatted) => return Ok(formatted.or_else(|| (bom_len > 0).then(|| body.to_string()))),
+    OriginalFormat::WholeFile(formatted) => return Ok(formatted.or_else(|| (bom_len > 0).then(|| parsed_source.into_text()))),
     OriginalFormat::Unchanged => return Ok(None),
     OriginalFormat::Levels { levels, formatted } => (levels, formatted),
   };
   let config: &Configuration = &config;
-  let Ok(formatted_source) = parse_program(ParseOptions {
+  // the formatted text is moved into its parsed source and taken back when it's the result
+  let formatted_source = match parse_program_or_text(ParseOptions {
     path,
     extension,
-    text: formatted.clone(),
+    text: formatted,
     allocator_pool: Some(&memory.allocator_pool),
-  }) else {
-    return Ok(Some(formatted));
+  }) {
+    Ok(formatted_source) => formatted_source,
+    Err(failure) => return Ok(Some(failure.text)),
   };
+  let formatted = formatted_source.text();
   let formatted_placements = with_program_info(&formatted_source, |program| {
     levels
       .iter()
-      .map(|level| find_formatted_placement(program, &formatted, level))
+      .map(|level| find_formatted_placement(program, formatted, level))
       .collect::<Vec<_>>()
   });
   let format_file = |text: String| {
@@ -145,11 +149,11 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
       memory,
     })
   };
-  match find_replacement(body, &formatted, &levels, formatted_placements, config.indent_width as usize, format_file) {
+  match find_replacement(body, formatted, &levels, formatted_placements, config.indent_width as usize, format_file) {
     Replacement::Unchanged => Ok(None),
     Replacement::Lines(result) if bom_len > 0 => Ok(Some(format!("\u{FEFF}{}", result))),
     Replacement::Lines(result) => Ok(Some(result)),
-    Replacement::WholeFile => Ok(Some(formatted)),
+    Replacement::WholeFile => Ok(Some(formatted_source.into_text())),
   }
 }
 

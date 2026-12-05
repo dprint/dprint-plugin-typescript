@@ -82,7 +82,7 @@ impl ParsedSource {
   }
 
   /// Takes back the text, so it can be parsed again another way.
-  pub(super) fn into_text(self) -> String {
+  pub(crate) fn into_text(self) -> String {
     take_text(self.cell)
   }
 }

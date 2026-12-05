@@ -26,6 +26,11 @@ pub struct ParseOptions<'a> {
 /// Errors when the text could not be parsed. Any errors the parser recovered
 /// from are available on [`ParsedSource::diagnostics`].
 pub fn parse_program(options: ParseOptions) -> Result<ParsedSource> {
+  parse_program_or_text(options).map_err(|failure| failure.error)
+}
+
+/// Parses a file like [`parse_program`], but gives the text back when it fails to parse.
+pub(crate) fn parse_program_or_text(options: ParseOptions) -> std::result::Result<ParsedSource, ParseFailure> {
   let ParseOptions {
     path,
     extension,
@@ -37,11 +42,12 @@ pub fn parse_program(options: ParseOptions) -> Result<ParsedSource> {
     Err(ParseFailure { error, text }) => {
       // a file may contain jsx despite its extension, so try again as jsx
       let Some(jsx_extension) = jsx_retry_extension(path, extension) else {
-        return Err(error);
+        return Err(ParseFailure { error, text });
       };
       match parse_inner(path, Some(jsx_extension), text, allocator_pool) {
         Ok(result) => Ok(result),
-        Err(_) => Err(error), // return the original error
+        // return the original error
+        Err(ParseFailure { text, .. }) => Err(ParseFailure { error, text }),
       }
     }
   }
