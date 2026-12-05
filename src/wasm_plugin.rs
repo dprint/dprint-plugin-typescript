@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use dprint_core::configuration::ConfigKeyMap;
 use dprint_core::configuration::GlobalConfiguration;
@@ -7,6 +8,7 @@ use dprint_core::plugins::CheckConfigUpdatesMessage;
 use dprint_core::plugins::ConfigChange;
 use dprint_core::plugins::ConfigChangeKind;
 use dprint_core::plugins::CriticalFormatError;
+use dprint_core::plugins::FileEncoding;
 use dprint_core::plugins::FileMatchingInfo;
 use dprint_core::plugins::FormatError;
 use dprint_core::plugins::FormatResult;
@@ -99,7 +101,11 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
     // decoding UTF-8 reuses the buffer, but going to an `Arc<str>` has to
     // copy because the allocation needs room for the reference count
     let (file_text, encoding) = decode_file_bytes(request.file_bytes)?;
+    let file_text: Arc<str> = file_text.into();
     let range = request.range.map(|range| encoding.text_range(&file_text, range));
+    // formatting the whole file removes a UTF-8 byte order mark, but formatting a range
+    // only changes the range
+    let removes_utf8_bom = range.is_none() && encoding == FileEncoding::Utf8Bom;
     // the external formatter can only be called by reference
     let format_with_host = RefCell::new(format_with_host);
     // a critical error (ex. the host is shutting down) only reaches the formatter
@@ -120,7 +126,7 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
     let options = super::FormatTextOptions {
       path: request.file_path,
       extension: None,
-      text: file_text.into(),
+      text: file_text.clone(),
       config: request.config,
       external_formatter: Some(&external_formatter),
       memory: &self.memory,
@@ -133,6 +139,11 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
       return Err(err);
     }
     let maybe_text = result.map_err(FormatError::new)?;
+    if removes_utf8_bom {
+      // the file changes even when the text is already formatted, since the mark is removed
+      let text = maybe_text.unwrap_or_else(|| file_text.to_string());
+      return Ok(Some(FileEncoding::Utf8.encode(text)));
+    }
     Ok(maybe_text.map(|t| encoding.encode(t)))
   }
 }
