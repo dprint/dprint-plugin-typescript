@@ -36,7 +36,7 @@ harness = false
 
 [dependencies]
 capacity_builder = "0.5.0"
-dprint-core = { version = "0.80.4", features = ["formatting"] }
+dprint-core = { version = "0.80.5", features = ["formatting"] }
 dprint-core-macros = "0.1.0"
 globset = "0.4"
 memchr = "2.7"

@@ -209,9 +209,9 @@ dependencies = [
 
 [[package]]
 name = "dprint-core"
-version = "0.80.4"
+version = "0.80.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c4d2e881a30b56f9662f76f2c807ba312d10bb22c32167eb9dd53a7645bf01f"
+checksum = "e6cebe3c3c998eb0380405312b2513907af1569304a6dcd311461518663f47f9"
 dependencies = [
  "bumpalo",
  "hashbrown 0.15.5",
@@ -262,7 +262,7 @@ name = "dprint-plugin-typescript"
 version = "0.103.4"
 dependencies = [
  "capacity_builder",
- "dprint-core 0.80.4",
+ "dprint-core 0.80.5",
  "dprint-core-macros",
  "dprint-development",
  "dprint-plugin-sql",
