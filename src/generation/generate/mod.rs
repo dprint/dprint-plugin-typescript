@@ -782,7 +782,13 @@ fn keeps_assignment_target_parens<'a>(target: Node<'a>, context: &Context<'a>) -
     | Node::TSNonNullExpression(_) => true,
     _ => false,
   };
-  should_keep && has_surrounding_paren_tokens(target, context)
+  // keep when there is a JSDoc because it could be a type assertion (ex. `/** @type {T} */ (a) = b`)
+  let has_js_doc = || {
+    get_range_with_surrounding_parens(&target, context)
+      .leading_comments_fast(context.program)
+      .any(|c| c.kind == CommentKind::Block && c.text.starts_with('*'))
+  };
+  (should_keep || has_js_doc()) && has_surrounding_paren_tokens(target, context)
 }
 
 /// Gets if a statement can't start with the node because its first tokens start a
