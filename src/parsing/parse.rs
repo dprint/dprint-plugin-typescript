@@ -13,34 +13,50 @@ use super::ParsedSource;
 use super::ParsedSourceCell;
 use super::ParsedSourceOwner;
 use super::harmless_errors::is_harmless_error;
-use crate::Result;
+use super::parsed_source::take_text;
+use crate::FormatError;
 use crate::ast::SourceTextInfo;
 
+/// A parse that failed, with the text back so it can be parsed another way.
+pub(crate) struct ParseFailure {
+  pub error: FormatError,
+  pub text: String,
+}
+
 /// Parses the provided text with the given source type.
-pub(super) fn parse_source_type(specifier: Arc<str>, text: Arc<str>, source_type: SourceType, allocator_pool: Option<&AllocatorPool>) -> Result<ParsedSource> {
-  // the positions would all be offset by the byte order mark, so strip it. This
-  // only reallocates in the rare case that one is actually present.
-  let text: Arc<str> = match text.strip_prefix('\u{FEFF}') {
-    Some(stripped) => stripped.into(),
-    None => text,
-  };
+pub(super) fn parse_source_type(
+  specifier: Arc<str>,
+  mut text: String,
+  source_type: SourceType,
+  allocator_pool: Option<&AllocatorPool>,
+) -> Result<ParsedSource, ParseFailure> {
+  // the positions would all be offset by the byte order mark, so strip it
+  if text.starts_with('\u{FEFF}') {
+    text.drain(..'\u{FEFF}'.len_utf8());
+  }
   // like swc, a file that could be a module or a script is parsed as a module
   // when it parses without errors that way, which makes `await (x)` at the top
   // level an await expression (`let` followed by a newline and `[a] = 1` only
   // parses as an assignment in a script)
-  if source_type.is_unambiguous()
-    && let Ok(parsed_source) = parse_source_type_inner(specifier.clone(), text.clone(), source_type.with_module(true), allocator_pool)
-    && parsed_source.diagnostics.is_empty()
-  {
-    return Ok(parsed_source);
+  if source_type.is_unambiguous() {
+    text = match parse_source_type_inner(specifier.clone(), text, source_type.with_module(true), allocator_pool) {
+      Ok(parsed_source) if parsed_source.diagnostics.is_empty() => return Ok(parsed_source),
+      Ok(parsed_source) => parsed_source.into_text(),
+      Err(failure) => failure.text,
+    };
   }
   parse_source_type_inner(specifier, text, source_type, allocator_pool)
 }
 
-fn parse_source_type_inner(specifier: Arc<str>, text: Arc<str>, source_type: SourceType, allocator_pool: Option<&AllocatorPool>) -> Result<ParsedSource> {
+fn parse_source_type_inner(
+  specifier: Arc<str>,
+  text: String,
+  source_type: SourceType,
+  allocator_pool: Option<&AllocatorPool>,
+) -> Result<ParsedSource, ParseFailure> {
   let owner = ParsedSourceOwner {
     allocator: allocator_pool.map(|pool| pool.take()).unwrap_or_default(),
-    text: text.clone(),
+    text,
     allocator_pool: allocator_pool.cloned(),
   };
   let mut diagnostics = Vec::new();
@@ -62,27 +78,11 @@ fn parse_source_type_inner(specifier: Arc<str>, text: Arc<str>, source_type: Sou
     }
   });
 
-  let diagnostics = if diagnostics.is_empty() && !is_fatal {
-    Vec::new()
-  } else {
-    let (diagnostics, other_diagnostics): (Vec<_>, Vec<_>) = diagnostics.into_iter().partition(|d| d.severity == oxc_diagnostics::Severity::Error);
-    let text_info = SourceTextInfo::new(text.clone());
-    let to_parse_diagnostic = |d: oxc_diagnostics::OxcDiagnostic| ParseDiagnostic::from_oxc_diagnostic(d, &specifier, text_info.clone());
-    // when the parser dropped some of the text while recovering, all the
-    // diagnostics are shown since it's not known which one caused it
-    if is_fatal || loses_text {
-      let reported = if !diagnostics.is_empty() { diagnostics } else { other_diagnostics };
-      if reported.is_empty() {
-        return Err(format!("Failed to parse {}.", specifier).into());
-      }
-      return Err(ParseDiagnosticsError(reported.into_iter().map(to_parse_diagnostic).collect()).into());
+  let diagnostics = match to_parse_diagnostics(&specifier, &cell.borrow_owner().text, diagnostics, is_fatal, loses_text) {
+    Ok(diagnostics) => diagnostics,
+    Err(error) => {
+      return Err(ParseFailure { error, text: take_text(cell) });
     }
-    // these ones mean the ast no longer represents the original text
-    let (unsupported, diagnostics) = diagnostics.into_iter().partition::<Vec<_>, _>(is_unsupported_syntax_error);
-    if !unsupported.is_empty() {
-      return Err(ParseDiagnosticsError(unsupported.into_iter().map(to_parse_diagnostic).collect()).into());
-    }
-    diagnostics.into_iter().map(to_parse_diagnostic).collect()
   };
 
   Ok(ParsedSource {
@@ -91,6 +91,37 @@ fn parse_source_type_inner(specifier: Arc<str>, text: Arc<str>, source_type: Sou
     cell,
     diagnostics,
   })
+}
+
+/// Converts the parser's diagnostics, erroring when they mean the text can't be formatted.
+fn to_parse_diagnostics(
+  specifier: &Arc<str>,
+  text: &str,
+  diagnostics: Vec<oxc_diagnostics::OxcDiagnostic>,
+  is_fatal: bool,
+  loses_text: bool,
+) -> Result<Vec<ParseDiagnostic>, FormatError> {
+  if diagnostics.is_empty() && !is_fatal {
+    return Ok(Vec::new());
+  }
+  let (diagnostics, other_diagnostics): (Vec<_>, Vec<_>) = diagnostics.into_iter().partition(|d| d.severity == oxc_diagnostics::Severity::Error);
+  let text_info = SourceTextInfo::new(text.into());
+  let to_parse_diagnostic = |d: oxc_diagnostics::OxcDiagnostic| ParseDiagnostic::from_oxc_diagnostic(d, specifier, text_info.clone());
+  // when the parser dropped some of the text while recovering, all the
+  // diagnostics are shown since it's not known which one caused it
+  if is_fatal || loses_text {
+    let reported = if !diagnostics.is_empty() { diagnostics } else { other_diagnostics };
+    if reported.is_empty() {
+      return Err(format!("Failed to parse {}.", specifier).into());
+    }
+    return Err(ParseDiagnosticsError(reported.into_iter().map(to_parse_diagnostic).collect()).into());
+  }
+  // these ones mean the ast no longer represents the original text
+  let (unsupported, diagnostics) = diagnostics.into_iter().partition::<Vec<_>, _>(is_unsupported_syntax_error);
+  if !unsupported.is_empty() {
+    return Err(ParseDiagnosticsError(unsupported.into_iter().map(to_parse_diagnostic).collect()).into());
+  }
+  Ok(diagnostics.into_iter().map(to_parse_diagnostic).collect())
 }
 
 /// Gets whether there's text other than whitespace that's not in a token,
@@ -157,7 +188,7 @@ mod test {
   fn parses_with_tokens_and_comments() {
     let parsed_source = parse_ts("// 1\n1 + 1\n// 2").unwrap();
     assert_eq!(parsed_source.specifier(), "file:///my_file.ts");
-    assert_eq!(parsed_source.text().as_ref(), "// 1\n1 + 1\n// 2");
+    assert_eq!(parsed_source.text(), "// 1\n1 + 1\n// 2");
     parsed_source.with_program(|program, tokens| {
       assert_eq!(tokens.len(), 3);
       assert_eq!(program.comments.len(), 2);
@@ -168,7 +199,7 @@ mod test {
   #[test]
   fn strips_byte_order_mark() {
     let parsed_source = parse_ts("\u{FEFF}const t = 5;").unwrap();
-    assert_eq!(parsed_source.text().as_ref(), "const t = 5;");
+    assert_eq!(parsed_source.text(), "const t = 5;");
     parsed_source.with_program(|program, _| {
       assert_eq!(program.source_text, "const t = 5;");
     });
@@ -210,7 +241,7 @@ mod test {
     }
   }
 
-  fn parse_ts(text: &str) -> Result<ParsedSource> {
-    parse_source_type("file:///my_file.ts".into(), text.into(), SourceType::ts(), None)
+  fn parse_ts(text: &str) -> crate::Result<ParsedSource> {
+    parse_source_type("file:///my_file.ts".into(), text.into(), SourceType::ts(), None).map_err(|failure| failure.error)
   }
 }

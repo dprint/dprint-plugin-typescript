@@ -27,7 +27,6 @@
 
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Instant;
 
 use dprint_plugin_typescript::FormatMemory;
@@ -230,7 +229,7 @@ struct BenchFile {
   /// Path relative to its corpus directory.
   name: String,
   path: PathBuf,
-  text: Arc<str>,
+  text: String,
 }
 
 struct Formatter {
@@ -247,10 +246,15 @@ impl Formatter {
   }
 
   fn format(&self, file: &BenchFile) -> Result<Option<String>, String> {
+    self.format_owned(file, file.text.clone())
+  }
+
+  /// Formats the file with text the caller already copied, so the copy isn't timed.
+  fn format_owned(&self, file: &BenchFile, text: String) -> Result<Option<String>, String> {
     format_text(FormatTextOptions {
       path: &file.path,
       extension: None,
-      text: file.text.clone(),
+      text,
       config: &self.config,
       external_formatter: None,
       memory: &self.memory,
@@ -260,9 +264,10 @@ impl Formatter {
 
   /// Gets the milliseconds it takes to format the files.
   fn time(&self, files: &[BenchFile]) -> f64 {
+    let texts = files.iter().map(|file| file.text.clone()).collect::<Vec<_>>();
     let start = Instant::now();
-    for file in files {
-      self.format(file).unwrap();
+    for (file, text) in files.iter().zip(texts) {
+      self.format_owned(file, text).unwrap();
     }
     start.elapsed().as_secs_f64() * 1000.0
   }
@@ -272,11 +277,12 @@ impl Formatter {
     let mut parse_ms = 0.0;
     let mut format_ms = 0.0;
     for file in files {
+      let text = file.text.clone();
       let start = Instant::now();
       let source = parse_program(ParseOptions {
         path: &file.path,
         extension: None,
-        text: file.text.clone(),
+        text,
         allocator_pool: Some(self.memory.allocator_pool()),
       })
       .unwrap();
@@ -302,7 +308,7 @@ fn load_corpus(dirs: &[PathBuf], formatter: &Formatter) -> (Vec<BenchFile>, Vec<
     .iter()
     .flat_map(|dir| {
       get_corpus_paths(dir).into_iter().filter_map(move |path| {
-        let text = std::fs::read_to_string(&path).ok()?.into();
+        let text = std::fs::read_to_string(&path).ok()?;
         let name = path.strip_prefix(dir).unwrap().to_string_lossy().replace('\\', "/");
         let file = BenchFile { name, path, text };
         formatter.format(&file).ok()?;
@@ -363,7 +369,7 @@ fn synthetic_file() -> BenchFile {
   BenchFile {
     name: "synthetic.ts".to_string(),
     path: PathBuf::from("synthetic.ts"),
-    text: text.into(),
+    text,
   }
 }
 

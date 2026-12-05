@@ -21,7 +21,7 @@ pub struct ParsedSource {
 
 pub(super) struct ParsedSourceOwner {
   pub allocator: Allocator,
-  pub text: Arc<str>,
+  pub text: String,
   /// The pool the allocator is returned to when the source is dropped.
   pub allocator_pool: Option<AllocatorPool>,
 }
@@ -55,7 +55,7 @@ impl ParsedSource {
   }
 
   /// Text of the source that was parsed, with any byte order mark stripped.
-  pub fn text(&self) -> &Arc<str> {
+  pub fn text(&self) -> &str {
     &self.cell.borrow_owner().text
   }
 
@@ -64,9 +64,9 @@ impl ParsedSource {
     self.source_type
   }
 
-  /// Creates an object with pre-computed positions for lines.
+  /// Creates an object with pre-computed positions for lines, which has its own copy of the text.
   pub fn text_info(&self) -> SourceTextInfo {
-    SourceTextInfo::new(self.text().clone())
+    SourceTextInfo::new(self.text().into())
   }
 
   /// Provides the parsed program and its tokens to the closure.
@@ -80,10 +80,23 @@ impl ParsedSource {
   pub fn diagnostics(&self) -> &[ParseDiagnostic] {
     &self.diagnostics
   }
+
+  /// Takes back the text, so it can be parsed again another way.
+  pub(crate) fn into_text(self) -> String {
+    take_text(self.cell)
+  }
 }
 
 impl std::fmt::Debug for ParsedSource {
   fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
     f.debug_struct("ParsedSource").field("specifier", &self.specifier).finish()
   }
+}
+
+/// Takes the text out of a parsed source's cell, dropping its program.
+pub(super) fn take_text(cell: ParsedSourceCell) -> String {
+  // the owner gives its allocator back to the pool when it's dropped, so the text is taken out
+  // instead of moving the owner apart
+  let mut owner = cell.into_owner();
+  std::mem::take(&mut owner.text)
 }

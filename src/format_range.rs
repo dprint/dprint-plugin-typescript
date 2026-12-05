@@ -2,7 +2,6 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::ops::Range;
 use std::ops::RangeInclusive;
-use std::sync::Arc;
 
 use dprint_core::configuration::NewLineKind;
 use dprint_core::configuration::resolve_new_line_kind;
@@ -25,6 +24,7 @@ use super::generation::get_stmt_range_with_decorators;
 use super::parsing::ParseOptions;
 use super::parsing::ParsedSource;
 use super::parsing::parse_program;
+use super::parsing::parse_program_or_text;
 use super::utils::file_text_has_ignore_comment;
 
 /// Formats only the part of the text within the provided byte range.
@@ -77,10 +77,9 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
   });
   let external_formatter = cached_external_formatter.as_ref().map(|formatter| formatter as &ExternalFormatter);
   let bom_len = if text.starts_with('\u{FEFF}') { '\u{FEFF}'.len_utf8() } else { 0 };
-  let body: Arc<str> = if bom_len == 0 { text.clone() } else { text[bom_len..].into() };
-  let end = range.end.saturating_sub(bom_len).min(body.len());
+  let end = range.end.saturating_sub(bom_len).min(text.len() - bom_len);
   let range = range.start.saturating_sub(bom_len).min(end)..end;
-  if range.start == 0 && range.end == body.len() {
+  if range.start == 0 && range.end == text.len() - bom_len {
     return format_text(FormatTextOptions {
       path,
       extension,
@@ -91,21 +90,23 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     });
   }
 
+  // parsing strips the byte order mark, so the parsed text is the body after it
   let parsed_source = parse_program(ParseOptions {
     path,
     extension,
-    text: body.clone(),
+    text,
     allocator_pool: Some(&memory.allocator_pool),
   })?;
+  let body = parsed_source.text();
   // the program info is only built once for the configuration, levels, and formatting the whole file
   let (config, original) = with_program_info(&parsed_source, |program| -> Result<(Cow<Configuration>, OriginalFormat)> {
     let config = config_for_range(program, &range, config);
     let format_whole_file = || format_program_info(&memory.arena_pool, program, &config, external_formatter);
-    if uses_carriage_return_line_endings(&body) {
+    if uses_carriage_return_line_endings(body) {
       let formatted = format_whole_file()?;
       return Ok((config, OriginalFormat::WholeFile(formatted)));
     }
-    let Some(levels) = find_levels(program, &body, &range, &config) else {
+    let Some(levels) = find_levels(program, body, &range, &config) else {
       return Ok((config, OriginalFormat::Unchanged));
     };
     let Some(formatted) = format_whole_file()? else {
@@ -116,26 +117,29 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
   })?;
   let (levels, formatted) = match original {
     // like `format_text`, formatting the whole file removes the byte order mark
-    OriginalFormat::WholeFile(formatted) => return Ok(formatted.or_else(|| (bom_len > 0).then(|| body.to_string()))),
+    OriginalFormat::WholeFile(formatted) => return Ok(formatted.or_else(|| (bom_len > 0).then(|| parsed_source.into_text()))),
     OriginalFormat::Unchanged => return Ok(None),
     OriginalFormat::Levels { levels, formatted } => (levels, formatted),
   };
   let config: &Configuration = &config;
-  let Ok(formatted_source) = parse_program(ParseOptions {
+  // the formatted text is moved into its parsed source and taken back when it's the result
+  let formatted_source = match parse_program_or_text(ParseOptions {
     path,
     extension,
-    text: formatted.as_str().into(),
+    text: formatted,
     allocator_pool: Some(&memory.allocator_pool),
-  }) else {
-    return Ok(Some(formatted));
+  }) {
+    Ok(formatted_source) => formatted_source,
+    Err(failure) => return Ok(Some(failure.text)),
   };
+  let formatted = formatted_source.text();
   let formatted_placements = with_program_info(&formatted_source, |program| {
     levels
       .iter()
-      .map(|level| find_formatted_placement(program, &formatted, level))
+      .map(|level| find_formatted_placement(program, formatted, level))
       .collect::<Vec<_>>()
   });
-  let format_file = |text: Arc<str>| {
+  let format_file = |text: String| {
     format_text(FormatTextOptions {
       path,
       extension,
@@ -145,10 +149,11 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
       memory,
     })
   };
-  match find_replacement(&body, &formatted, &levels, formatted_placements, config.indent_width as usize, format_file) {
+  match find_replacement(body, formatted, &levels, formatted_placements, config.indent_width as usize, format_file) {
     Replacement::Unchanged => Ok(None),
-    Replacement::Lines(result) => Ok(Some(format!("{}{}", &text[..bom_len], result))),
-    Replacement::WholeFile => Ok(Some(formatted)),
+    Replacement::Lines(result) if bom_len > 0 => Ok(Some(format!("\u{FEFF}{}", result))),
+    Replacement::Lines(result) => Ok(Some(result)),
+    Replacement::WholeFile => Ok(Some(formatted_source.into_text())),
   }
 }
 
@@ -720,7 +725,7 @@ fn find_replacement(
   levels: &[Level],
   formatted_placements: Vec<Option<Placement>>,
   indent_width: usize,
-  format_file: impl Fn(Arc<str>) -> Result<Option<String>>,
+  format_file: impl Fn(String) -> Result<Option<String>>,
 ) -> Replacement {
   // each check formats the whole file, so when the lines keep not fitting (ex. formatting the file
   // isn't stable), this gives up on formatting part of it after a few
@@ -741,7 +746,7 @@ fn find_replacement(
     // the lines might not fit in with the text around them (ex. a comment moves to the other side
     // of a member or blank lines around them change), so they're only kept when the file still
     // formats the same with them in place
-    let formats_same = match format_file(result.as_str().into()) {
+    let formats_same = match format_file(result.clone()) {
       Ok(Some(reformatted)) => reformatted == formatted_text,
       Ok(None) => result == formatted_text,
       Err(_) => false,
