@@ -5,6 +5,7 @@ use oxc_span::SourceType;
 
 use super::AllocatorPool;
 use super::ParsedSource;
+use super::parse::ParseFailure;
 use super::parse_source_type;
 use crate::Result;
 
@@ -14,7 +15,7 @@ pub struct ParseOptions<'a> {
   /// Extension to use instead of the one on the path, if any.
   pub extension: Option<&'a str>,
   /// Text of the file. Any byte order mark is stripped before parsing.
-  pub text: Arc<str>,
+  pub text: String,
   /// The pool to take the allocator for the AST from, which reuses its memory between
   /// files. When `None`, the memory is freed once the parsed source is dropped.
   pub allocator_pool: Option<&'a AllocatorPool>,
@@ -31,22 +32,27 @@ pub fn parse_program(options: ParseOptions) -> Result<ParsedSource> {
     text,
     allocator_pool,
   } = options;
-  match parse_inner(path, extension, text.clone(), allocator_pool) {
+  match parse_inner(path, extension, text, allocator_pool) {
     Ok(result) => Ok(result),
-    Err(err) => {
+    Err(ParseFailure { error, text }) => {
       // a file may contain jsx despite its extension, so try again as jsx
       let Some(jsx_extension) = jsx_retry_extension(path, extension) else {
-        return Err(err);
+        return Err(error);
       };
       match parse_inner(path, Some(jsx_extension), text, allocator_pool) {
         Ok(result) => Ok(result),
-        Err(_) => Err(err), // return the original error
+        Err(_) => Err(error), // return the original error
       }
     }
   }
 }
 
-fn parse_inner(file_path: &Path, file_extension: Option<&str>, text: Arc<str>, allocator_pool: Option<&AllocatorPool>) -> Result<ParsedSource> {
+fn parse_inner(
+  file_path: &Path,
+  file_extension: Option<&str>,
+  text: String,
+  allocator_pool: Option<&AllocatorPool>,
+) -> std::result::Result<ParsedSource, ParseFailure> {
   let source_type = resolve_source_type(file_path, file_extension);
   parse_source_type(path_to_specifier(file_path), text, source_type, allocator_pool)
 }

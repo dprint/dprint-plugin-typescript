@@ -373,7 +373,7 @@ fn format(path: &Path, text: String, config: &Configuration) -> Option<String> {
   let result = format_text(FormatTextOptions {
     path,
     extension: None,
-    text: text.clone().into(),
+    text: text.clone(),
     config,
     external_formatter: None,
     memory: &FormatMemory::new(),
@@ -486,7 +486,6 @@ mod reduce {
   use std::collections::BTreeMap;
   use std::ops::Range;
   use std::path::Path;
-  use std::sync::Arc;
   use std::sync::Mutex;
   use std::sync::atomic::AtomicUsize;
   use std::sync::atomic::Ordering;
@@ -596,7 +595,7 @@ mod reduce {
         let parsed_source = parse_program(ParseOptions {
           path,
           extension: None,
-          text: Arc::from(text),
+          text: text.to_string(),
           allocator_pool: None,
         });
         if !parsed_source.is_ok_and(|parsed_source| parsed_source.diagnostics().is_empty()) {
@@ -654,7 +653,7 @@ mod reduce {
     let parsed_source = parse_program(ParseOptions {
       path,
       extension: None,
-      text: Arc::from(text),
+      text: text.to_string(),
       allocator_pool: None,
     })
     .ok()?;

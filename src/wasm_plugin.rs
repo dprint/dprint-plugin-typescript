@@ -114,11 +114,11 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
       }
     };
     format_file_bytes_as_text(request.file_bytes, request.range, |file_text, range| {
-      // going to an `Arc<str>` has to copy because the allocation needs room for the reference count
       let options = super::FormatTextOptions {
         path: request.file_path,
         extension: None,
-        text: file_text.into(),
+        // the text is only borrowed, so copied here, when removing a UTF-8 byte order mark
+        text: file_text.into_owned(),
         config: request.config,
         external_formatter: Some(&external_formatter),
         memory: &self.memory,
