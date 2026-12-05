@@ -76,3 +76,21 @@ if (
 const a = cond1
     // comment
     || cond2;
+
+== should keep block comments before an operand beside it when moving the operator ==
+const a = cond1 &&
+    /** @type {Foo} */ (value).prop;
+const b = cond1 &&
+    /* @__PURE__ */ create();
+const c = cond1 &&
+    /* own line */
+    /* same line */ cond2;
+
+[expect]
+const a = cond1
+    && /** @type {Foo} */ (value).prop;
+const b = cond1
+    && /* @__PURE__ */ create();
+const c = cond1
+    /* own line */
+    && /* same line */ cond2;

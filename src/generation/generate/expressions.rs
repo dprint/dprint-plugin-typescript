@@ -578,10 +578,25 @@ pub(super) fn gen_flattened_binary_expr<'a>(
           let pre_op = bin_expr_item.pre_op;
           let post_op = bin_expr_item.post_op;
           let (leading_pre_op_comments, trailing_pre_op_comments) = if let Some(op) = &pre_op {
-            (
-              gen_leading_comments_same_line(&op.token.range(), context),
-              gen_trailing_comments_same_line(&op.token.range(), context),
-            )
+            let op_range = op.token.range();
+            let mut trailing_comments = gen_trailing_comments_same_line(&op_range, context);
+            // keep the block comments before the operand on its line beside it instead of moving them before
+            // the operator when it moves to that line (ex. a jsdoc type assertion or `/* @__PURE__ */`)
+            let operand_range = bin_expr_item.expr.range();
+            let operand_comments = get_leading_comments_on_same_line(&operand_range, context);
+            let mut leading_comments = PrintItems::new(context.arena);
+            if !operand_comments.is_empty() {
+              // the comments on the lines before stay before the operator
+              leading_comments.extend(gen_leading_comments_on_previous_lines(&op_range, context));
+              leading_comments.extend(gen_leading_comments_on_previous_lines(&operand_range, context));
+              let operand_comments = gen_comments_same_line(operand_comments, context);
+              if !operand_comments.is_empty() {
+                trailing_comments.push_space();
+                trailing_comments.extend(operand_comments);
+              }
+            }
+            leading_comments.extend(gen_leading_comments_same_line(&op_range, context));
+            (leading_comments, trailing_comments)
           } else {
             (PrintItems::new(context.arena), PrintItems::new(context.arena))
           };
