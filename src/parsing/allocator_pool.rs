@@ -61,6 +61,12 @@ impl AllocatorPool {
     self.lock_allocators().push(allocator);
   }
 
+  /// The number of allocators in the pool, which aren't taken.
+  #[cfg(test)]
+  pub fn len(&self) -> usize {
+    self.lock_allocators().len()
+  }
+
   fn lock_allocators(&self) -> std::sync::MutexGuard<'_, Vec<Allocator>> {
     // the allocators are still usable if a thread panicked while holding the lock
     self.allocators.lock().unwrap_or_else(|err| err.into_inner())

@@ -290,6 +290,25 @@ mod test {
   }
 
   #[test]
+  fn gives_back_the_allocator_when_parsing_fails() {
+    let config = crate::configuration::ConfigurationBuilder::new().build();
+    let memory = FormatMemory::new();
+    for (text, parses) in [("test;\nas#;", false), ("const  t  =  5 ;", true)] {
+      let result = format_text(FormatTextOptions {
+        path: Path::new("file.ts"),
+        extension: None,
+        text,
+        config: &config,
+        external_formatter: None,
+        memory: &memory,
+      });
+      assert_eq!(result.is_ok(), parses, "{text}");
+      // the same allocator is taken and given back each time, whether or not it parsed
+      assert_eq!(memory.allocator_pool.len(), 1, "{text}");
+    }
+  }
+
+  #[test]
   fn format_parsed_program() {
     let config = crate::configuration::ConfigurationBuilder::new().build();
     let allocator = oxc_allocator::Allocator::default();
