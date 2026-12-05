@@ -332,13 +332,14 @@ fn check_file(file: &CorpusFile, config: &Configuration) -> FileResult {
 /// Gets the tokens and comments of the file that formatting lost.
 fn get_lost_tokens(file: &CorpusFile, config: &Configuration) -> Vec<String> {
   let count = |text: &str| {
-    let source = parsing::parse_program(parsing::ParseOptions {
+    let allocator = oxc_allocator::Allocator::default();
+    let options = parsing::ParseOptions {
       path: &file.path,
       extension: None,
-      text: text.into(),
-      allocator_pool: None,
-    });
-    source.ok().map(|source| source.with_program(token_counts::count))
+      text,
+    };
+    let parsed = parsing::parse_program(&allocator, options).ok()?;
+    Some(token_counts::count(&parsed.program, &parsed.tokens))
   };
   let Ok(text) = std::fs::read_to_string(&file.path) else {
     return Vec::new();
@@ -373,7 +374,7 @@ fn format(path: &Path, text: String, config: &Configuration) -> Option<String> {
   let result = format_text(FormatTextOptions {
     path,
     extension: None,
-    text: text.clone(),
+    text: &text,
     config,
     external_formatter: None,
     memory: &FormatMemory::new(),
@@ -495,6 +496,7 @@ mod reduce {
   use dprint_plugin_typescript::configuration::Configuration;
   use dprint_plugin_typescript::parsing::ParseOptions;
   use dprint_plugin_typescript::parsing::parse_program;
+  use oxc_allocator::Allocator;
   use oxc_ast::AstKind;
   use oxc_ast::AstType as NodeKind;
   use oxc_ast_visit::Visit;
@@ -592,13 +594,9 @@ mod reduce {
     let is_unstable = |text: &str| {
       std::panic::catch_unwind(|| {
         // only keep text without syntax errors, which the parser would otherwise recover from
-        let parsed_source = parse_program(ParseOptions {
-          path,
-          extension: None,
-          text: text.to_string(),
-          allocator_pool: None,
-        });
-        if !parsed_source.is_ok_and(|parsed_source| parsed_source.diagnostics().is_empty()) {
+        let allocator = Allocator::default();
+        let parsed = parse_program(&allocator, ParseOptions { path, extension: None, text });
+        if !parsed.is_ok_and(|parsed| parsed.diagnostics.is_empty()) {
           return false;
         }
         let Some(first) = format(path, text.to_string(), config) else {
@@ -650,18 +648,11 @@ mod reduce {
   /// Gets the ranges to try removing (statements, class members, and runs of them) or
   /// replacing (expressions), sorted from largest to smallest.
   fn get_candidates(path: &Path, text: &str, is_removing: bool) -> Option<Vec<Range<usize>>> {
-    let parsed_source = parse_program(ParseOptions {
-      path,
-      extension: None,
-      text: text.to_string(),
-      allocator_pool: None,
-    })
-    .ok()?;
-    let tree = parsed_source.with_program(|program, _| {
-      let mut collector = TreeCollector::default();
-      collector.visit_program(program);
-      collector.nodes
-    });
+    let allocator = Allocator::default();
+    let parsed = parse_program(&allocator, ParseOptions { path, extension: None, text }).ok()?;
+    let mut collector = TreeCollector::default();
+    collector.visit_program(&parsed.program);
+    let tree = collector.nodes;
     let mut ranges = Vec::new();
     let mut pending = vec![0];
     while let Some(index) = pending.pop() {

@@ -22,9 +22,8 @@ use super::generation::get_semicolon_on_later_line;
 use super::generation::get_stmt_group_kind;
 use super::generation::get_stmt_range_with_decorators;
 use super::parsing::ParseOptions;
-use super::parsing::ParsedSource;
+use super::parsing::ParsedProgram;
 use super::parsing::parse_program;
-use super::parsing::parse_program_or_text;
 use super::utils::file_text_has_ignore_comment;
 
 /// Formats only the part of the text within the provided byte range.
@@ -66,7 +65,7 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     external_formatter,
     memory,
   } = options;
-  if file_text_has_ignore_comment(&text, &config.ignore_file_comment_text) {
+  if file_text_has_ignore_comment(text, &config.ignore_file_comment_text) {
     return Ok(None);
   }
   // the whole file is formatted more than once, so this keeps an embedded template from being
@@ -90,16 +89,12 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
     });
   }
 
-  // parsing strips the byte order mark, so the parsed text is the body after it
-  let parsed_source = parse_program(ParseOptions {
-    path,
-    extension,
-    text,
-    allocator_pool: Some(&memory.allocator_pool),
-  })?;
-  let body = parsed_source.text();
+  let allocator = memory.allocator_pool.take();
+  let parsed = parse_program(&allocator, ParseOptions { path, extension, text })?;
+  // the program's text leaves out the byte order mark
+  let body = parsed.program.source_text;
   // the program info is only built once for the configuration, levels, and formatting the whole file
-  let (config, original) = with_program_info(&parsed_source, |program| -> Result<(Cow<Configuration>, OriginalFormat)> {
+  let (config, original) = with_program_info(&parsed, |program| -> Result<(Cow<Configuration>, OriginalFormat)> {
     let config = config_for_range(program, &range, config);
     let format_whole_file = || format_program_info(&memory.arena_pool, program, &config, external_formatter);
     if uses_carriage_return_line_endings(body) {
@@ -117,29 +112,31 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
   })?;
   let (levels, formatted) = match original {
     // like `format_text`, formatting the whole file removes the byte order mark
-    OriginalFormat::WholeFile(formatted) => return Ok(formatted.or_else(|| (bom_len > 0).then(|| parsed_source.into_text()))),
+    OriginalFormat::WholeFile(formatted) => return Ok(formatted.or_else(|| (bom_len > 0).then(|| body.to_string()))),
     OriginalFormat::Unchanged => return Ok(None),
     OriginalFormat::Levels { levels, formatted } => (levels, formatted),
   };
   let config: &Configuration = &config;
-  // the formatted text is moved into its parsed source and taken back when it's the result
-  let formatted_source = match parse_program_or_text(ParseOptions {
-    path,
-    extension,
-    text: formatted,
-    allocator_pool: Some(&memory.allocator_pool),
-  }) {
-    Ok(formatted_source) => formatted_source,
-    Err(failure) => return Ok(Some(failure.text)),
+  let formatted_placements = {
+    let formatted_allocator = memory.allocator_pool.take();
+    let Ok(formatted_parsed) = parse_program(
+      &formatted_allocator,
+      ParseOptions {
+        path,
+        extension,
+        text: &formatted,
+      },
+    ) else {
+      return Ok(Some(formatted));
+    };
+    with_program_info(&formatted_parsed, |program| {
+      levels
+        .iter()
+        .map(|level| find_formatted_placement(program, &formatted, level))
+        .collect::<Vec<_>>()
+    })
   };
-  let formatted = formatted_source.text();
-  let formatted_placements = with_program_info(&formatted_source, |program| {
-    levels
-      .iter()
-      .map(|level| find_formatted_placement(program, formatted, level))
-      .collect::<Vec<_>>()
-  });
-  let format_file = |text: String| {
+  let format_file = |text: &str| {
     format_text(FormatTextOptions {
       path,
       extension,
@@ -149,11 +146,11 @@ pub fn format_text_range(options: FormatTextOptions, range: Range<usize>) -> Res
       memory,
     })
   };
-  match find_replacement(body, formatted, &levels, formatted_placements, config.indent_width as usize, format_file) {
+  match find_replacement(body, &formatted, &levels, formatted_placements, config.indent_width as usize, format_file) {
     Replacement::Unchanged => Ok(None),
     Replacement::Lines(result) if bom_len > 0 => Ok(Some(format!("\u{FEFF}{}", result))),
     Replacement::Lines(result) => Ok(Some(result)),
-    Replacement::WholeFile => Ok(Some(formatted_source.into_text())),
+    Replacement::WholeFile => Ok(Some(formatted)),
   }
 }
 
@@ -167,12 +164,10 @@ enum OriginalFormat {
   Levels { levels: Vec<Level>, formatted: String },
 }
 
-/// Provides the program info of the parsed source to the closure.
-fn with_program_info<R>(parsed_source: &ParsedSource, f: impl for<'a> FnOnce(ProgramInfo<'a>) -> R) -> R {
-  parsed_source.with_program(|program, tokens| {
-    let data = ProgramData::new_with_children(program, tokens);
-    f(ProgramInfo::new(&data))
-  })
+/// Provides the program info of the parsed program to the closure.
+fn with_program_info<R>(parsed: &ParsedProgram, f: impl for<'a> FnOnce(ProgramInfo<'a>) -> R) -> R {
+  let data = ProgramData::new_with_children(&parsed.program, &parsed.tokens);
+  f(ProgramInfo::new(&data))
 }
 
 /// Gets the configuration to format the range with, which doesn't sort or group the import or
@@ -725,7 +720,7 @@ fn find_replacement(
   levels: &[Level],
   formatted_placements: Vec<Option<Placement>>,
   indent_width: usize,
-  format_file: impl Fn(String) -> Result<Option<String>>,
+  format_file: impl Fn(&str) -> Result<Option<String>>,
 ) -> Replacement {
   // each check formats the whole file, so when the lines keep not fitting (ex. formatting the file
   // isn't stable), this gives up on formatting part of it after a few
@@ -746,7 +741,7 @@ fn find_replacement(
     // the lines might not fit in with the text around them (ex. a comment moves to the other side
     // of a member or blank lines around them change), so they're only kept when the file still
     // formats the same with them in place
-    let formats_same = match format_file(result.clone()) {
+    let formats_same = match format_file(&result) {
       Ok(Some(reformatted)) => reformatted == formatted_text,
       Ok(None) => result == formatted_text,
       Err(_) => false,
@@ -1104,7 +1099,7 @@ mod tests {
       FormatTextOptions {
         path: Path::new("file.ts"),
         extension: None,
-        text: text.into(),
+        text,
         config,
         external_formatter,
         memory: &crate::FormatMemory::new(),

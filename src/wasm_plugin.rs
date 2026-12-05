@@ -117,8 +117,7 @@ impl SyncPluginHandler<Configuration> for TypeScriptPluginHandler {
       let options = super::FormatTextOptions {
         path: request.file_path,
         extension: None,
-        // the text is only borrowed, so copied here, when removing a UTF-8 byte order mark
-        text: file_text.into_owned(),
+        text: &file_text,
         config: request.config,
         external_formatter: Some(&external_formatter),
         memory: &self.memory,

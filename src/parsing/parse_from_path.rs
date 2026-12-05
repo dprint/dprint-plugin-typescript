@@ -1,11 +1,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use oxc_allocator::Allocator;
 use oxc_span::SourceType;
 
-use super::AllocatorPool;
-use super::ParsedSource;
-use super::parse::ParseFailure;
+use super::ParsedProgram;
 use super::parse_source_type;
 use crate::Result;
 
@@ -14,53 +13,33 @@ pub struct ParseOptions<'a> {
   pub path: &'a Path,
   /// Extension to use instead of the one on the path, if any.
   pub extension: Option<&'a str>,
-  /// Text of the file. Any byte order mark is stripped before parsing.
-  pub text: String,
-  /// The pool to take the allocator for the AST from, which reuses its memory between
-  /// files. When `None`, the memory is freed once the parsed source is dropped.
-  pub allocator_pool: Option<&'a AllocatorPool>,
+  /// Text of the file. A byte order mark at the start is left out of the program.
+  pub text: &'a str,
 }
 
-/// Parses a file for formatting.
+/// Parses a file for formatting with [`format_program`](crate::format_program) into the
+/// allocator, which the program borrows along with the text.
 ///
-/// Errors when the text could not be parsed. Any errors the parser recovered
-/// from are available on [`ParsedSource::diagnostics`].
-pub fn parse_program(options: ParseOptions) -> Result<ParsedSource> {
-  parse_program_or_text(options).map_err(|failure| failure.error)
-}
-
-/// Parses a file like [`parse_program`], but gives the text back when it fails to parse.
-pub(crate) fn parse_program_or_text(options: ParseOptions) -> std::result::Result<ParsedSource, ParseFailure> {
-  let ParseOptions {
-    path,
-    extension,
-    text,
-    allocator_pool,
-  } = options;
-  match parse_inner(path, extension, text, allocator_pool) {
-    Ok(result) => Ok(result),
-    Err(ParseFailure { error, text }) => {
+/// Errors when the text could not be parsed or the AST wouldn't represent it. Any errors the
+/// parser recovered from are in [`ParsedProgram::diagnostics`].
+pub fn parse_program<'a>(allocator: &'a Allocator, options: ParseOptions<'a>) -> Result<ParsedProgram<'a>> {
+  let ParseOptions { path, extension, text } = options;
+  match parse_inner(allocator, path, extension, text) {
+    Ok(parsed) => Ok(parsed),
+    Err(err) => {
       // a file may contain jsx despite its extension, so try again as jsx
       let Some(jsx_extension) = jsx_retry_extension(path, extension) else {
-        return Err(ParseFailure { error, text });
+        return Err(err);
       };
-      match parse_inner(path, Some(jsx_extension), text, allocator_pool) {
-        Ok(result) => Ok(result),
-        // return the original error
-        Err(ParseFailure { text, .. }) => Err(ParseFailure { error, text }),
-      }
+      // the original error is returned when that doesn't parse either
+      parse_inner(allocator, path, Some(jsx_extension), text).map_err(|_| err)
     }
   }
 }
 
-fn parse_inner(
-  file_path: &Path,
-  file_extension: Option<&str>,
-  text: String,
-  allocator_pool: Option<&AllocatorPool>,
-) -> std::result::Result<ParsedSource, ParseFailure> {
+fn parse_inner<'a>(allocator: &'a Allocator, file_path: &Path, file_extension: Option<&str>, text: &'a str) -> Result<ParsedProgram<'a>> {
   let source_type = resolve_source_type(file_path, file_extension);
-  parse_source_type(path_to_specifier(file_path), text, source_type, allocator_pool)
+  parse_source_type(allocator, file_path, text, source_type)
 }
 
 /// Resolves the source type to use for a file.
@@ -139,7 +118,7 @@ fn normalize_extension(extension: &str) -> &'static str {
 
 /// Creates a `file:` url for the path, which is only used for display
 /// purposes in diagnostics.
-fn path_to_specifier(path: &Path) -> Arc<str> {
+pub(super) fn path_to_specifier(path: &Path) -> Arc<str> {
   // matches the set that the `url` crate encodes for a path, so that the
   // result stays a valid url
   const ENCODE_SET: percent_encoding::AsciiSet = percent_encoding::CONTROLS
@@ -372,13 +351,8 @@ mod tests {
   }
 
   #[track_caller]
-  fn parse_file(path: &Path, extension: Option<&str>, text: &str) -> Result<ParsedSource> {
-    parse_program(ParseOptions {
-      path,
-      extension,
-      text: text.into(),
-      allocator_pool: None,
-    })
+  fn parse_file(path: &Path, extension: Option<&str>, text: &str) -> Result<()> {
+    parse_program(&Allocator::default(), ParseOptions { path, extension, text }).map(|_| ())
   }
 
   #[test]

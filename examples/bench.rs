@@ -30,14 +30,15 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use dprint_plugin_typescript::FormatMemory;
-use dprint_plugin_typescript::FormatParsedSourceOptions;
+use dprint_plugin_typescript::FormatProgramOptions;
 use dprint_plugin_typescript::FormatTextOptions;
 use dprint_plugin_typescript::configuration::Configuration;
 use dprint_plugin_typescript::configuration::ConfigurationBuilder;
-use dprint_plugin_typescript::format_parsed_source;
+use dprint_plugin_typescript::format_program;
 use dprint_plugin_typescript::format_text;
 use dprint_plugin_typescript::parsing::ParseOptions;
 use dprint_plugin_typescript::parsing::parse_program;
+use oxc_allocator::Allocator;
 
 const EXTENSIONS: &[&str] = &["ts", "tsx", "js", "jsx", "mts", "cts", "mjs", "cjs"];
 const SKIPPED_DIR_NAMES: &[&str] = &["node_modules", ".git", "target"];
@@ -246,15 +247,10 @@ impl Formatter {
   }
 
   fn format(&self, file: &BenchFile) -> Result<Option<String>, String> {
-    self.format_owned(file, file.text.clone())
-  }
-
-  /// Formats the file with text the caller already copied, so the copy isn't timed.
-  fn format_owned(&self, file: &BenchFile, text: String) -> Result<Option<String>, String> {
     format_text(FormatTextOptions {
       path: &file.path,
       extension: None,
-      text,
+      text: &file.text,
       config: &self.config,
       external_formatter: None,
       memory: &self.memory,
@@ -264,10 +260,9 @@ impl Formatter {
 
   /// Gets the milliseconds it takes to format the files.
   fn time(&self, files: &[BenchFile]) -> f64 {
-    let texts = files.iter().map(|file| file.text.clone()).collect::<Vec<_>>();
     let start = Instant::now();
-    for (file, text) in files.iter().zip(texts) {
-      self.format_owned(file, text).unwrap();
+    for file in files {
+      self.format(file).unwrap();
     }
     start.elapsed().as_secs_f64() * 1000.0
   }
@@ -276,26 +271,29 @@ impl Formatter {
   fn time_phases(&self, files: &[BenchFile]) -> (f64, f64) {
     let mut parse_ms = 0.0;
     let mut format_ms = 0.0;
+    // the allocator's memory is reused between files, like formatting does
+    let mut allocator = Allocator::default();
     for file in files {
-      let text = file.text.clone();
       let start = Instant::now();
-      let source = parse_program(ParseOptions {
+      let options = ParseOptions {
         path: &file.path,
         extension: None,
-        text,
-        allocator_pool: Some(self.memory.allocator_pool()),
-      })
-      .unwrap();
-      let parsed = Instant::now();
-      format_parsed_source(FormatParsedSourceOptions {
-        source: &source,
+        text: &file.text,
+      };
+      let parsed = parse_program(&allocator, options).unwrap();
+      let parsed_time = Instant::now();
+      format_program(FormatProgramOptions {
+        program: &parsed.program,
+        tokens: &parsed.tokens,
         config: &self.config,
         external_formatter: None,
         memory: &self.memory,
       })
       .unwrap();
-      parse_ms += (parsed - start).as_secs_f64() * 1000.0;
-      format_ms += parsed.elapsed().as_secs_f64() * 1000.0;
+      parse_ms += (parsed_time - start).as_secs_f64() * 1000.0;
+      format_ms += parsed_time.elapsed().as_secs_f64() * 1000.0;
+      drop(parsed);
+      allocator.reset();
     }
     (parse_ms, format_ms)
   }

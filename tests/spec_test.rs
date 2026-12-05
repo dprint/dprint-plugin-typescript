@@ -14,14 +14,14 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync 
 /// Gets the tokens and comments that formatting lost.
 fn get_lost_tokens(file_name: &Path, text: &str, formatted_text: &str) -> Vec<String> {
   fn count(file_name: &Path, text: &str) -> BTreeMap<String, usize> {
-    let source = parsing::parse_program(parsing::ParseOptions {
+    let allocator = oxc_allocator::Allocator::default();
+    let options = parsing::ParseOptions {
       path: file_name,
       extension: None,
-      text: text.into(),
-      allocator_pool: None,
-    });
-    match source {
-      Ok(source) => source.with_program(token_counts::count),
+      text,
+    };
+    match parsing::parse_program(&allocator, options) {
+      Ok(parsed) => token_counts::count(&parsed.program, &parsed.tokens),
       // the specs format the formatted text again, which reports this
       Err(_) => BTreeMap::new(),
     }
@@ -161,7 +161,7 @@ fn run_all_specs(streaming: bool) {
         let options = FormatTextOptions {
           path: file_name,
           extension: None,
-          text: file_text.into(),
+          text: file_text,
           config: &config_result.config,
           external_formatter: Some(&external_formatter),
           memory: &memory,

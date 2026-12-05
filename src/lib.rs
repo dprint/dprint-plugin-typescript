@@ -31,10 +31,8 @@ pub(crate) type Result<T> = std::result::Result<T, FormatError>;
 pub use format_memory::FormatMemory;
 pub use format_range::format_text_range;
 pub use format_text::ExternalFormatter;
-pub use format_text::FormatParsedSourceOptions;
 pub use format_text::FormatProgramOptions;
 pub use format_text::FormatTextOptions;
-pub use format_text::format_parsed_source;
 pub use format_text::format_program;
 pub use format_text::format_text;
 #[doc(hidden)]

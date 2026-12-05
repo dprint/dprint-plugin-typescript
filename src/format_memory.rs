@@ -21,12 +21,6 @@ impl FormatMemory {
     Self::default()
   }
 
-  /// Gets the pool to parse with, for parsing a source to format with
-  /// [`format_parsed_source`](crate::format_parsed_source).
-  pub fn allocator_pool(&self) -> &AllocatorPool {
-    &self.allocator_pool
-  }
-
   /// Frees the memory that's kept.
   ///
   /// The memory of what's still being formatted is kept once it's done.

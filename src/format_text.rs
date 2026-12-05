@@ -16,16 +16,13 @@ pub use super::generation::ExternalFormatter;
 use super::generation::format_streamed;
 use super::generation::generate;
 use super::parsing::ParseOptions;
-use super::parsing::ParsedSource;
 use super::parsing::parse_program;
 
 pub struct FormatTextOptions<'a> {
   pub path: &'a Path,
   pub extension: Option<&'a str>,
-  /// Text of the file. Any byte order mark is stripped before parsing.
-  ///
-  /// The parsed source owns the text, so it's moved in rather than copied.
-  pub text: String,
+  /// Text of the file. A byte order mark at the start is removed from the formatted text.
+  pub text: &'a str,
   pub config: &'a Configuration,
   pub external_formatter: Option<&'a ExternalFormatter<'a>>,
   /// The memory to format with, which is reused between formats.
@@ -61,7 +58,7 @@ pub struct FormatTextOptions<'a> {
 ///     let result = format_text(FormatTextOptions {
 ///         path: &file_path,
 ///         extension: None,
-///         text: file_text.into(),
+///         text: file_text,
 ///         config: &config,
 ///         external_formatter: None,
 ///         memory: &memory,
@@ -78,51 +75,26 @@ pub fn format_text(options: FormatTextOptions) -> Result<Option<String>> {
     external_formatter,
     memory,
   } = options;
-  if super::utils::file_text_has_ignore_comment(&file_text, &config.ignore_file_comment_text) {
-    Ok(None)
-  } else {
-    // parsing strips the byte order mark
-    let had_bom = file_text.starts_with('\u{FEFF}');
-    let parsed_source = parse_program(ParseOptions {
+  if super::utils::file_text_has_ignore_comment(file_text, &config.ignore_file_comment_text) {
+    return Ok(None);
+  }
+  let allocator = memory.allocator_pool.take();
+  let parsed = parse_program(
+    &allocator,
+    ParseOptions {
       path: file_path,
       extension: file_extension,
       text: file_text,
-      allocator_pool: Some(&memory.allocator_pool),
-    })?;
-    let formatted = parsed_source.with_program(|program, tokens| inner_format_program(&memory.arena_pool, program, tokens, config, external_formatter))?;
-    match formatted {
-      Some(new_text) => Ok(Some(new_text)),
-      None => {
-        if had_bom {
-          Ok(Some(parsed_source.text().to_string()))
-        } else {
-          Ok(None)
-        }
-      }
-    }
+    },
+  )?;
+  let formatted = inner_format_program(&memory.arena_pool, &parsed.program, &parsed.tokens, config, external_formatter)?;
+  // the program's text leaves out a byte order mark, which formatting removes
+  let had_bom = parsed.program.source_text.len() < file_text.len();
+  match formatted {
+    Some(new_text) => Ok(Some(new_text)),
+    None if had_bom => Ok(Some(parsed.program.source_text.to_string())),
+    None => Ok(None),
   }
-}
-
-pub struct FormatParsedSourceOptions<'a> {
-  pub source: &'a ParsedSource,
-  pub config: &'a Configuration,
-  pub external_formatter: Option<&'a ExternalFormatter<'a>>,
-  /// The memory to format with, which is reused between formats.
-  pub memory: &'a FormatMemory,
-}
-
-/// Formats a source already parsed by this crate.
-pub fn format_parsed_source(options: FormatParsedSourceOptions) -> Result<Option<String>> {
-  let FormatParsedSourceOptions {
-    source,
-    config,
-    external_formatter,
-    memory,
-  } = options;
-  if super::utils::file_text_has_ignore_comment(source.text(), &config.ignore_file_comment_text) {
-    return Ok(None);
-  }
-  source.with_program(|program, tokens| inner_format_program(&memory.arena_pool, program, tokens, config, external_formatter))
 }
 
 pub struct FormatProgramOptions<'a> {
@@ -174,21 +146,22 @@ pub fn format_program(options: FormatProgramOptions) -> Result<Option<String>> {
 
 #[cfg(feature = "tracing")]
 pub fn trace_file(file_path: &Path, file_text: &str, config: &Configuration) -> dprint_core::formatting::TracingResult {
-  let parsed_source = parse_program(ParseOptions {
-    path: file_path,
-    extension: None,
-    text: file_text.into(),
-    allocator_pool: None,
-  })
+  let allocator = oxc_allocator::Allocator::default();
+  let parsed = parse_program(
+    &allocator,
+    ParseOptions {
+      path: file_path,
+      extension: None,
+      text: file_text,
+    },
+  )
   .unwrap();
   let arena = Arena::new();
-  parsed_source.with_program(|program, tokens| {
-    let data = ProgramData::new(program, tokens);
-    dprint_core::formatting::trace_printing(
-      generate(&arena, ProgramInfo::new(&data), config, None).unwrap(),
-      config_to_print_options(file_text, config),
-    )
-  })
+  let data = ProgramData::new(&parsed.program, &parsed.tokens);
+  dprint_core::formatting::trace_printing(
+    generate(&arena, ProgramInfo::new(&data), config, None).unwrap(),
+    config_to_print_options(file_text, config),
+  )
 }
 
 fn inner_format_program<'a>(
@@ -246,7 +219,7 @@ mod test {
       let result = format_text(FormatTextOptions {
         path: &std::path::PathBuf::from("test.ts"),
         extension: None,
-        text: input_text.into(),
+        text: input_text,
         config: &config,
         external_formatter: None,
         memory: &FormatMemory::new(),
@@ -265,7 +238,7 @@ mod test {
     let result = format_text(FormatTextOptions {
       path: &std::path::PathBuf::from("test.ts"),
       extension: None,
-      text: "const content = html`<div>broken html</p>`".into(),
+      text: "const content = html`<div>broken html</p>`",
       config: &config,
       external_formatter: Some(&|lang, _text, _config| {
         assert!(matches!(lang, "html"));
@@ -286,7 +259,7 @@ mod test {
     let result = format_text(FormatTextOptions {
       path: &std::path::PathBuf::from("test.ts"),
       extension: None,
-      text: "const content = html`<div>broken html</p>`;\n".into(),
+      text: "const content = html`<div>broken html</p>`;\n",
       config: &config,
       external_formatter: Some(&|_lang, _text, _config| Err("Syntax error from external formatter".into())),
       memory: &FormatMemory::new(),
@@ -317,28 +290,47 @@ mod test {
   }
 
   #[test]
+  fn gives_back_the_allocator_when_parsing_fails() {
+    let config = crate::configuration::ConfigurationBuilder::new().build();
+    let memory = FormatMemory::new();
+    for (text, parses) in [("test;\nas#;", false), ("const  t  =  5 ;", true)] {
+      let result = format_text(FormatTextOptions {
+        path: Path::new("file.ts"),
+        extension: None,
+        text,
+        config: &config,
+        external_formatter: None,
+        memory: &memory,
+      });
+      assert_eq!(result.is_ok(), parses, "{text}");
+      // the same allocator is taken and given back each time, whether or not it parsed
+      assert_eq!(memory.allocator_pool.len(), 1, "{text}");
+    }
+  }
+
+  #[test]
   fn format_parsed_program() {
     let config = crate::configuration::ConfigurationBuilder::new().build();
-    let parsed_source = parse_program(ParseOptions {
-      path: &std::path::PathBuf::from("test.ts"),
-      extension: None,
-      text: "const  t  =  5 ;".into(),
-      allocator_pool: None,
-    })
+    let allocator = oxc_allocator::Allocator::default();
+    let parsed = parse_program(
+      &allocator,
+      ParseOptions {
+        path: Path::new("test.ts"),
+        extension: None,
+        text: "const  t  =  5 ;",
+      },
+    )
     .unwrap();
     let memory = FormatMemory::new();
-    let result = parsed_source
-      .with_program(|program, tokens| {
-        format_program(FormatProgramOptions {
-          program,
-          tokens,
-          config: &config,
-          external_formatter: None,
-          memory: &memory,
-        })
-      })
-      .unwrap()
-      .unwrap();
+    let result = format_program(FormatProgramOptions {
+      program: &parsed.program,
+      tokens: &parsed.tokens,
+      config: &config,
+      external_formatter: None,
+      memory: &memory,
+    })
+    .unwrap()
+    .unwrap();
     assert_eq!(
       result,
       "const t = 5;

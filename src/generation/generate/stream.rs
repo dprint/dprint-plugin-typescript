@@ -416,7 +416,7 @@ mod test {
           FormatTextOptions {
             path: std::path::Path::new("file.ts"),
             extension: None,
-            text: text.into(),
+            text,
             config: &config,
             external_formatter: None,
             memory: &crate::FormatMemory::new(),
@@ -466,7 +466,7 @@ mod test {
     format_text(FormatTextOptions {
       path: std::path::Path::new("file.ts"),
       extension: None,
-      text: text.into(),
+      text,
       config,
       external_formatter: None,
       memory,
