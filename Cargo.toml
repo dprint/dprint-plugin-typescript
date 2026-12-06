@@ -36,7 +36,7 @@ harness = false
 
 [dependencies]
 capacity_builder = "0.5.0"
-dprint-core = { version = "0.80.7", features = ["formatting"] }
+dprint-core = { version = "0.80.8", features = ["formatting"] }
 dprint-core-macros = "0.1.0"
 globset = "0.4"
 memchr = "2.7"
@@ -54,7 +54,7 @@ serde_json = { version = "1.0", optional = true }
 thiserror = "2.0.18"
 
 [dev-dependencies]
-dprint-development = "0.12.1"
+dprint-development = "0.12.2"
 dprint-plugin-sql = "0.2.0"
 malva = "0.11.2"
 markup_fmt = "0.19.0"
