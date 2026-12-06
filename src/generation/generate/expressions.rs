@@ -344,6 +344,7 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
       UseParentheses::Force => true,
       UseParentheses::PreferNone => {
         get_param_count(node.params()) != 1
+          || node.type_params().is_some()
           || node.return_type().is_some()
           || is_first_param_not_identifier_or_has_type_annotation(node.params(), node, context.program)
       }

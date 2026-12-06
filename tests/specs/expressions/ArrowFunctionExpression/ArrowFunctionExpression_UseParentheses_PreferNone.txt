@@ -40,3 +40,9 @@ const t = (a?) => 5;
 
 [expect]
 const t = (a?) => 5;
+
+== should not remove when there are type parameters ==
+const t = <T>(a) => a;
+
+[expect]
+const t = <T>(a) => a;
