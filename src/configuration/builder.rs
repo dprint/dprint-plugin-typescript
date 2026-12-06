@@ -90,7 +90,7 @@ impl ConfigurationBuilder {
 
   /// The number of columns for an indent.
   ///
-  /// Default: `4`
+  /// Default: `2`
   pub fn indent_width(&mut self, value: u8) -> &mut Self {
     self.insert("indentWidth", (value as i32).into())
   }
@@ -223,7 +223,7 @@ impl ConfigurationBuilder {
 
   /// Where to place the next control flow within a control flow statement.
   ///
-  /// Default: `NextControlFlowPosition::NextLine`
+  /// Default: `NextControlFlowPosition::SameLine`
   pub fn next_control_flow_position(&mut self, value: NextControlFlowPosition) -> &mut Self {
     self.insert("nextControlFlowPosition", value.to_string().into())
   }
