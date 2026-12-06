@@ -280,8 +280,7 @@ pub(super) fn gen_class_prop_common<'a>(node: GenClassPropCommon<'a>, context: &
 /// how the class body parses.
 fn class_prop_needs_semi<'a>(node: &GenClassPropCommon<'a>, program: ProgramInfo<'a>) -> bool {
   // the empty members after the property are removed, so what's after them is the next member
-  let next_token = node.original.next_tokens_fast(program).iter().find(|token| token.kind != TokenKind::Semicolon);
-  let Some(next_token) = next_token else {
+  let Some(next_token) = node.original.next_tokens_fast(program).iter().find(|token| token.kind != TokenKind::Semicolon) else {
     return false;
   };
   match next_token.kind {
