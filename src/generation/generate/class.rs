@@ -269,24 +269,53 @@ pub(super) fn gen_class_prop_common<'a>(node: GenClassPropCommon<'a>, context: &
     items.extend(gen_assignment(value.into_node(), sc!("="), context));
   }
 
-  // the empty members after the property are removed, so what's after them is the next member
-  let should_semi = context.config.semicolons.is_true()
-    || matches!(
-      node
-        .original
-        .next_tokens_fast(context.program)
-        .iter()
-        .find(|token| token.kind != TokenKind::Semicolon),
-      Some(TokenAndSpan {
-        kind: TokenKind::LBrack | TokenKind::Star,
-        ..
-      })
-    );
-  if should_semi {
+  if context.config.semicolons.is_true() || class_prop_needs_semi(&node, context.program) {
     items.push_sc(sc!(";"));
   }
 
   items
+}
+
+/// Gets if removing the semicolon after a class property would change
+/// how the class body parses.
+fn class_prop_needs_semi<'a>(node: &GenClassPropCommon<'a>, program: ProgramInfo<'a>) -> bool {
+  // the empty members after the property are removed, so what's after them is the next member
+  let Some(next_token) = node.original.next_tokens_fast(program).iter().find(|token| token.kind != TokenKind::Semicolon) else {
+    return false;
+  };
+  match next_token.kind {
+    TokenKind::RCurly => false,
+    // `a = b\n[c]() {}` would be a member access and `a = b\n*c() {}` a multiplication
+    TokenKind::LBrack | TokenKind::Star => true,
+    // `a = b\nin() {}` would be a binary expression
+    TokenKind::In | TokenKind::Instanceof => true,
+    // `get\nx() {}` would be a getter and `static\nx() {}` a static method
+    _ => is_modifier_like_prop(node, program),
+  }
+}
+
+fn is_modifier_like_prop<'a>(node: &GenClassPropCommon<'a>, program: ProgramInfo<'a>) -> bool {
+  if node.value.is_some() || node.type_ann.is_some() || node.is_optional || node.definite || node.computed {
+    return false;
+  }
+  matches!(
+    node.key.tokens_fast(program),
+    [TokenAndSpan {
+      kind: TokenKind::Get
+        | TokenKind::Set
+        | TokenKind::Static
+        | TokenKind::Async
+        | TokenKind::Accessor
+        | TokenKind::Declare
+        | TokenKind::Readonly
+        | TokenKind::Abstract
+        | TokenKind::Override
+        | TokenKind::Public
+        | TokenKind::Private
+        | TokenKind::Protected,
+      ..
+    }]
+  )
 }
 
 pub(super) fn gen_static_block<'a>(node: &'a StaticBlock<'a>, context: &mut Context<'a>) -> PrintItems<'a> {

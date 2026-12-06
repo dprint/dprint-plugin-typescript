@@ -40,3 +40,81 @@ class Test {
 
     [k] = 2
 }
+
+== should keep the semi on a property named like a modifier ==
+class Test {
+    get;
+    x() {}
+    set;
+    y() {}
+    static;
+    z() {}
+    async;
+    a() {}
+    accessor;
+    b() {}
+    declare;
+    c: string;
+    readonly;
+    d;
+    abstract;
+    e() {}
+    public;
+    f() {}
+    private;
+    g() {}
+    protected;
+    h() {}
+    override;
+    i() {}
+    get;
+}
+
+[expect]
+class Test {
+    get;
+    x() {}
+    set;
+    y() {}
+    static;
+    z() {}
+    async;
+    a() {}
+    accessor;
+    b() {}
+    declare;
+    c: string
+    readonly;
+    d
+    abstract;
+    e() {}
+    public;
+    f() {}
+    private;
+    g() {}
+    protected;
+    h() {}
+    override;
+    i() {}
+    get
+}
+
+== should keep the semi on a property before a member named in or instanceof ==
+class Test {
+    a = b;
+    in() {}
+    c = d;
+    instanceof() {}
+    e: string;
+    in: string;
+}
+
+[expect]
+class Test {
+    a = b;
+    in() {}
+    c = d;
+    instanceof() {}
+    e: string;
+    in: string
+}
