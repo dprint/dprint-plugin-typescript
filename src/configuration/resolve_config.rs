@@ -56,14 +56,7 @@ pub fn resolve_config(config: ConfigKeyMap, global_config: &GlobalConfiguration)
   let use_braces = get_value(&mut config, "useBraces", UseBraces::WhenNotSingleLine, &mut diagnostics);
   let prefer_hanging = get_value(&mut config, "preferHanging", false, &mut diagnostics);
   let block_padding = get_value(&mut config, "blockPadding", BlockPadding::Remove, &mut diagnostics);
-  // `functionBody.maintainSingleLine` was released before being replaced by `singleLineBody`, so it's still accepted
-  // todo: remove `functionBody.maintainSingleLine` in the next minor release (0.104.0)
-  let single_line_body_default = if get_value(&mut config, "functionBody.maintainSingleLine", false, &mut diagnostics) {
-    SingleLineBody::Maintain
-  } else {
-    SingleLineBody::Never
-  };
-  let single_line_body = get_value(&mut config, "singleLineBody", single_line_body_default, &mut diagnostics);
+  let single_line_body = get_value(&mut config, "singleLineBody", SingleLineBody::Never, &mut diagnostics);
   let member_spacing = get_value(&mut config, "memberSpacing", MemberSpacing::Maintain, &mut diagnostics);
   let prefer_hanging_granular = if prefer_hanging { PreferHanging::Always } else { PreferHanging::Never };
   let prefer_single_line_nullable = get_nullable_value(&mut config, "preferSingleLine", &mut diagnostics);
@@ -538,8 +531,20 @@ pub fn get_config_key_renames(config: &ConfigKeyMap) -> Vec<ConfigKeyRename> {
       value: (!is_new_key_set).then(|| value.clone()),
     });
   }
+  // `functionBody.maintainSingleLine: true` was replaced by `singleLineBody: "maintain"`,
+  // and `false` is the default, so it's only dropped
+  if let Some(value) = config.get(MAINTAIN_SINGLE_LINE_KEY) {
+    let is_maintain = matches!(value, ConfigKeyValue::Bool(true));
+    renames.push(ConfigKeyRename {
+      old_key: MAINTAIN_SINGLE_LINE_KEY,
+      new_key: "singleLineBody",
+      value: (is_maintain && !config.contains_key("singleLineBody")).then(|| ConfigKeyValue::from_str("maintain")),
+    });
+  }
   renames
 }
+
+const MAINTAIN_SINGLE_LINE_KEY: &str = "functionBody.maintainSingleLine";
 
 /// Each key that was renamed, as the old name then the new one. The old names
 /// are only used to update configs. The JSX ones are still accepted when resolving,
@@ -1266,23 +1271,34 @@ mod tests {
 
   #[test]
   fn handle_function_body_maintain_single_line() {
+    // the old key is an unknown property now and is only moved over by `dprint config update`
     let mut config = ConfigKeyMap::new();
     config.insert(String::from("functionBody.maintainSingleLine"), ConfigKeyValue::from_bool(true));
-    config.insert(String::from("method.singleLineBody"), ConfigKeyValue::from_str("never"));
     let result = resolve_config(config, &GlobalConfiguration::default());
-    assert!(result.diagnostics.is_empty());
-    assert!(result.config.single_line_body == SingleLineBody::Maintain);
-    assert!(result.config.get_accessor_single_line_body == SingleLineBody::Maintain);
-    assert!(result.config.method_single_line_body == SingleLineBody::Never);
-
-    // the new key wins
-    let mut config = ConfigKeyMap::new();
-    config.insert(String::from("functionBody.maintainSingleLine"), ConfigKeyValue::from_bool(true));
-    config.insert(String::from("singleLineBody"), ConfigKeyValue::from_str("never"));
-    let result = resolve_config(config, &GlobalConfiguration::default());
-    assert!(result.diagnostics.is_empty());
     assert!(result.config.single_line_body == SingleLineBody::Never);
-    assert!(result.config.get_accessor_single_line_body == SingleLineBody::Never);
+    assert_eq!(get_diagnostic_property_names(&result.diagnostics), ["functionBody.maintainSingleLine"]);
+  }
+
+  #[test]
+  fn get_config_key_renames_function_body_maintain_single_line() {
+    let rename = |value: Option<ConfigKeyValue>| ConfigKeyRename {
+      old_key: "functionBody.maintainSingleLine",
+      new_key: "singleLineBody",
+      value,
+    };
+    let renames = |maintain: bool, single_line_body: Option<&str>| {
+      let mut config = ConfigKeyMap::new();
+      config.insert(String::from("functionBody.maintainSingleLine"), ConfigKeyValue::from_bool(maintain));
+      if let Some(value) = single_line_body {
+        config.insert(String::from("singleLineBody"), ConfigKeyValue::from_str(value));
+      }
+      get_config_key_renames(&config)
+    };
+    assert_eq!(renames(true, None), vec![rename(Some(ConfigKeyValue::from_str("maintain")))]);
+    // false is the default, so it's only dropped
+    assert_eq!(renames(false, None), vec![rename(None)]);
+    // the new key wins
+    assert_eq!(renames(true, Some("never")), vec![rename(None)]);
   }
 
   #[test]
