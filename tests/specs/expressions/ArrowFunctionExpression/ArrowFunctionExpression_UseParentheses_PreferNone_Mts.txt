@@ -1,0 +1,7 @@
+-- file.mts --
+~~ arrowFunction.useParentheses: preferNone ~~
+== should not remove when there are type parameters ==
+const t = <T,>(a) => a;
+
+[expect]
+const t = <T,>(a) => a;
