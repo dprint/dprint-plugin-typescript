@@ -618,6 +618,10 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
     }
     _ => !is_body_empty_stmt,
   };
+  // a line comment after a body without braces ends the line, so braces added around it
+  // need the body on its own line or the close brace would go after the comment's newline
+  let body_has_trailing_line_comment =
+    !matches!(opts.body_node, Node::BlockStatement(_)) && has_trailing_line_comment_on_end_line(opts.body_node, context.program);
   let mut newline_condition = if_true(
     "newLineCondition",
     context.arena.alloc_resolver(move |condition_context| {
@@ -636,6 +640,9 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
         && condition_context.resolved_condition(&open_brace_condition_ref) == Some(true)
         && condition_context.resolved_condition(&inner_brace_space_condition_ref) == Some(false)
       {
+        return Some(true);
+      }
+      if body_has_trailing_line_comment && condition_context.resolved_condition(&open_brace_condition_ref) == Some(true) {
         return Some(true);
       }
       let end_header_ln = condition_context.resolved_line_number(end_header_ln?)?;
@@ -872,6 +879,14 @@ pub(super) fn gen_conditional_brace_body<'a>(opts: GenConditionalBraceBodyOption
     } else {
       false
     }
+  }
+
+  fn has_trailing_line_comment_on_end_line<'a>(body_node: Node<'a>, program: ProgramInfo<'a>) -> bool {
+    let end_line = body_node.end_line_fast(program);
+    body_node
+      .trailing_comments_fast(program)
+      .take_while(|c| c.start_line_fast(program) == end_line)
+      .any(|c| c.kind == CommentKind::Line)
   }
 
   fn is_declaration(stmt: &Statement) -> bool {
