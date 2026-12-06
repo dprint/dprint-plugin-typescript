@@ -1,0 +1,45 @@
+~~ ifStatement.useBraces: always ~~
+== should move a body with a trailing line comment to the next line ==
+if (a) b() // c
+else c()
+
+if (a) b() // c
+
+if (a) b(); /* c */ // d
+else if (b) c(); // e
+else d(); // f
+
+[expect]
+if (a) {
+    b(); // c
+} else { c(); }
+
+if (a) {
+    b(); // c
+}
+
+if (a) {
+    b(); /* c */ // d
+} else if (b) {
+    c(); // e
+} else {
+    d(); // f
+}
+
+== should keep the else body on the same line when it was ==
+if (a) {
+    b()
+} else c()
+
+[expect]
+if (a) {
+    b();
+} else { c(); }
+
+== should keep a body with a trailing block comment on the same line ==
+if (a) b() /* c */
+else c()
+
+[expect]
+if (a) { b(); /* c */ }
+else { c(); }

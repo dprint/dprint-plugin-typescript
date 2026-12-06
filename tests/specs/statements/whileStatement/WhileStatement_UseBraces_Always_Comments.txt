@@ -1,0 +1,8 @@
+~~ whileStatement.useBraces: always ~~
+== should move a body with a trailing line comment to the next line ==
+while (a) b() // c
+
+[expect]
+while (a) {
+    b(); // c
+}
