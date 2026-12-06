@@ -525,24 +525,30 @@ pub struct ConfigKeyRename {
 
 /// Finds the keys of a configuration that are written under an old name.
 pub fn get_config_key_renames(config: &ConfigKeyMap) -> Vec<ConfigKeyRename> {
-  RENAMED_KEYS
-    .iter()
-    .filter_map(|(old_key, new_key)| {
-      let value = config.get(*old_key)?;
-      Some(ConfigKeyRename {
-        old_key,
-        new_key,
-        value: (!config.contains_key(*new_key)).then(|| value.clone()),
-      })
-    })
-    .collect()
+  let mut renames: Vec<ConfigKeyRename> = Vec::new();
+  for (old_key, new_key) in RENAMED_KEYS {
+    let Some(value) = config.get(*old_key) else {
+      continue;
+    };
+    // when two old keys were renamed to the same key, the first one's value is used like when resolving
+    let is_new_key_set = config.contains_key(*new_key) || renames.iter().any(|r| r.new_key == *new_key && r.value.is_some());
+    renames.push(ConfigKeyRename {
+      old_key,
+      new_key,
+      value: (!is_new_key_set).then(|| value.clone()),
+    });
+  }
+  renames
 }
 
 /// Each key that was renamed, as the old name then the new one. The old names
-/// are no longer accepted when resolving, so they're only used to update configs.
+/// are only used to update configs. The JSX ones are still accepted when resolving,
+/// with a diagnostic.
 const RENAMED_KEYS: &[(&str, &str)] = &[
   ("semiColons", "semicolons"),
   ("forStatement.spaceAfterSemiColons", "forStatement.spaceAfterSemicolons"),
+  ("jsxElement.spaceBeforeSelfClosingTagSlash", "jsxSelfClosingElement.spaceBeforeSlash"),
+  ("jsx.spaceBeforeSelfClosingTagSlash", "jsxSelfClosingElement.spaceBeforeSlash"),
 ];
 
 /// A value written under a name the plugin has since renamed, which
@@ -1358,6 +1364,40 @@ mod tests {
     let mut config = ConfigKeyMap::new();
     config.insert(String::from("quoteStyle"), ConfigKeyValue::from_str("alwaysSingle"));
     assert_eq!(get_config_key_renames(&config), Vec::new());
+  }
+
+  #[test]
+  fn get_config_key_renames_jsx_space_before_slash() {
+    let mut config = ConfigKeyMap::new();
+    config.insert(String::from("jsx.spaceBeforeSelfClosingTagSlash"), ConfigKeyValue::from_bool(true));
+    assert_eq!(
+      get_config_key_renames(&config),
+      vec![ConfigKeyRename {
+        old_key: "jsx.spaceBeforeSelfClosingTagSlash",
+        new_key: "jsxSelfClosingElement.spaceBeforeSlash",
+        value: Some(ConfigKeyValue::from_bool(true)),
+      }]
+    );
+
+    // the first old key's value is used when both are set, like when resolving
+    config.insert(String::from("jsxElement.spaceBeforeSelfClosingTagSlash"), ConfigKeyValue::from_bool(false));
+    assert_eq!(
+      get_config_key_renames(&config),
+      vec![
+        ConfigKeyRename {
+          old_key: "jsxElement.spaceBeforeSelfClosingTagSlash",
+          new_key: "jsxSelfClosingElement.spaceBeforeSlash",
+          value: Some(ConfigKeyValue::from_bool(false)),
+        },
+        ConfigKeyRename {
+          old_key: "jsx.spaceBeforeSelfClosingTagSlash",
+          new_key: "jsxSelfClosingElement.spaceBeforeSlash",
+          value: None,
+        },
+      ]
+    );
+    let resolved = resolve_config(config, &Default::default());
+    assert!(!resolved.config.jsx_self_closing_element_space_before_slash);
   }
 
   #[test]
