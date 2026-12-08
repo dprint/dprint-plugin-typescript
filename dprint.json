@@ -2,7 +2,8 @@
   "rustfmt": {
     "max_width": 160,
     "tab_spaces": 2,
-    "edition": "2024"
+    "edition": "2024",
+    "imports_granularity": "item"
   },
   "excludes": [
     "**/node_modules",

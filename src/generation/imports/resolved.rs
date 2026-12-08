@@ -5,7 +5,11 @@ use globset::GlobSet;
 use globset::GlobSetBuilder;
 use rustc_hash::FxHashSet;
 
-use crate::configuration::{BuiltinCategory, Configuration, ImportGroupMatch, ImportMatcher, TypeImportsMode};
+use crate::configuration::BuiltinCategory;
+use crate::configuration::Configuration;
+use crate::configuration::ImportGroupMatch;
+use crate::configuration::ImportMatcher;
+use crate::configuration::TypeImportsMode;
 
 /// One resolved group: a set of categories + a glob set, in user-listed order.
 pub struct ResolvedGroup {

@@ -1,6 +1,7 @@
 //! Pure classification of an import declaration into one of the resolved groups.
 
-use crate::configuration::{BuiltinCategory, TypeImportsMode};
+use crate::configuration::BuiltinCategory;
+use crate::configuration::TypeImportsMode;
 use crate::generation::imports::resolved::ResolvedGroups;
 use crate::utils::builtins::is_builtin;
 

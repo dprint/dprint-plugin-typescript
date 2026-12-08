@@ -1,7 +1,8 @@
 mod token_counts;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use dprint_core::configuration::*;
