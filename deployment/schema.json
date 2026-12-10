@@ -27,7 +27,6 @@
       "**/node_modules"
     ]
   },
-  "x-overview": "Supports:\n\n- TypeScript\n- JavaScript - Supports all the JS syntax that the TS compiler supports.\n- JSX/TSX\n\n## Install and Setup\n\nIn your project's directory with a dprint.json file, run:\n\n```shellsession\ndprint add typescript\n```\n\nThis will update your config file to have an entry for the plugin. Then optionally specify a `\"typescript\"` property to add configuration:\n\n```json\n{\n  // ...etc...\n  \"typescript\": {\n    // TypeScript & JavaScript config goes here\n  },\n  \"plugins\": [\n    // ...etc...\n    \"npm:@dprint/typescript@x.x.x\"\n  ]\n}\n```\n\n## Ignoring Files\n\nAdd an ignore file comment as the **first** comment in the file:\n\n```ts\n// dprint-ignore-file\n```\n\n## Ignore Comments\n\nAdd an ignore comment before the code:\n\n```ts\n// dprint-ignore\nconst identity = [\n    1, 0, 0,\n    0, 1, 0,\n    0, 0, 1,\n];\n\n// or even...\n\nconst identity = /* dprint-ignore */ [\n    1, 0, 0,\n    0, 1, 0,\n    0, 0, 1,\n];\n```\n",
   "x-playground": {
     "input": [
       "import {Component,type Props} from './component.ts'",
