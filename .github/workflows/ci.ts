@@ -99,8 +99,8 @@ const buildJob = job("build", {
       run: [
         "# update config schema to have version",
         `sed -i 's/${pluginName}\\/0.0.0/${pluginName}\\/${getTagVersion.outputs.TAG_VERSION}/' deployment/schema.json`,
-        "# add the overview of the plugin's page on dprint.dev",
-        "jq --rawfile overview deployment/overview.md '. + {\"x-overview\": $overview}' deployment/schema.json > schema.tmp.json && mv schema.tmp.json deployment/schema.json",
+        "# add the overview of the plugin's page on dprint.dev, with this version in its npm specifier",
+        "jq --rawfile overview deployment/overview.md '(.[\"$id\"] | split(\"/\")[-2]) as $version | . + {\"x-overview\": ($overview | gsub(\"npm:@dprint/typescript@x\\\\.x\\\\.x\"; \"npm:@dprint/typescript@\\($version)\"))}' deployment/schema.json > schema.tmp.json && mv schema.tmp.json deployment/schema.json",
         "# rename the wasm file",
         `(cd target/wasm32-unknown-unknown/release/ && mv ${cargoWasmName}.wasm plugin.wasm)`,
         "# create release notes",
