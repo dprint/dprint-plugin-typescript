@@ -1,10 +1,8 @@
-Supports:
+Formats TypeScript and JavaScript code, including JSX, with all the JavaScript syntax that the TypeScript compiler supports.
 
-- TypeScript
-- JavaScript - Supports all the JS syntax that the TS compiler supports.
-- JSX/TSX
+Formats .ts, .tsx, .mts, .cts, .js, .jsx, .cjs, and .mjs files.
 
-## Install and Setup
+## Install and setup
 
 In your project's directory with a dprint.json file, run:
 
@@ -14,20 +12,18 @@ dprint add typescript
 
 This will update your config file to have an entry for the plugin. Then optionally specify a `"typescript"` property to add configuration:
 
-```json
+```jsonc
 {
-  // ...etc...
   "typescript": {
-    // TypeScript & JavaScript config goes here
+    // typescript config goes here
   },
   "plugins": [
-    // ...etc...
     "npm:@dprint/typescript@x.x.x"
   ]
 }
 ```
 
-## Ignoring Files
+## Ignoring files
 
 Add an ignore file comment as the **first** comment in the file:
 
@@ -35,7 +31,7 @@ Add an ignore file comment as the **first** comment in the file:
 // dprint-ignore-file
 ```
 
-## Ignore Comments
+## Ignore comments
 
 Add an ignore comment before the code:
 
