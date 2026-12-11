@@ -2,6 +2,31 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://plugins.dprint.dev/dprint/dprint-plugin-typescript/0.0.0/schema.json",
   "type": "object",
+  "x-plugin": {
+    "displayName": "typescript",
+    "description": "TypeScript/JavaScript code formatter.",
+    "keywords": [
+      "javascript",
+      "typescript",
+      "node",
+      "deno",
+      "ecmascript"
+    ],
+    "configKey": "typescript",
+    "fileExtensions": [
+      "ts",
+      "tsx",
+      "mts",
+      "cts",
+      "js",
+      "jsx",
+      "cjs",
+      "mjs"
+    ],
+    "configExcludes": [
+      "**/node_modules"
+    ]
+  },
   "x-playground": {
     "input": [
       "import {Component,type Props} from './component.ts'",
