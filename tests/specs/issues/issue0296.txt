@@ -1,0 +1,22 @@
+-- file.ts --
+== should keep consecutive line comments together at the end of a declaration ==
+const earlyExit =
+    !yesNo() // foo
+             // bar
+             // baz
+;
+
+[expect]
+const earlyExit = !yesNo(); // foo
+// bar
+// baz
+
+== should preserve a following statement that starts with a bracket ==
+const earlyExit = !yesNo() // foo
+// bar
+;[1].forEach(log);
+
+[expect]
+const earlyExit = !yesNo(); // foo
+// bar
+[1].forEach(log);

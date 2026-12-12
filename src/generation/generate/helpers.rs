@@ -733,14 +733,35 @@ pub(super) fn gen_node_with_comments_before_semicolon_on_later_line<'a>(
     .leading_comments_fast(program)
     .filter(|c| c.start_line_fast(program) > previous_token_end_line && !context.has_handled_comment(c))
     .collect_in::<BumpVec<_>>(context.arena.bump());
+  // The line comment following the last token belongs before the later comments.
+  // Emit it after the statement so the semicolon cannot split the group.
+  let inline_comment = if comments.is_empty() {
+    None
+  } else {
+    previous_token
+      .trailing_comments_fast(program)
+      .find(|c| c.kind == CommentKind::Line && c.start_line_fast(program) == previous_token_end_line && !context.has_handled_comment(c))
+  };
+  if let Some(comment) = inline_comment {
+    context.mark_comment_handled(comment);
+  }
   for comment in &comments {
     context.mark_comment_handled(comment);
   }
-  let node_items = gen_inner(node, context);
+  let mut node_items = gen_inner(node, context);
+  let node_range = SourceRange::new(node.start(), previous_token.end());
+  if let Some(comment) = inline_comment {
+    context.unmark_comment_handled(comment);
+    node_items.extend(gen_comment_based_on_last_node(
+      comment,
+      &Some(node_range),
+      GenCommentBasedOnLastNodeOptions { separate_with_newlines: false },
+      context,
+    ));
+  }
   for comment in &comments {
     context.unmark_comment_handled(comment);
   }
-  let node_range = SourceRange::new(node.start(), previous_token.end());
   let comment_range = comments.last().map(|c| c.range());
   let comment_items = match blank_lines_before_comments {
     Some(count) if !comments.is_empty() => {
