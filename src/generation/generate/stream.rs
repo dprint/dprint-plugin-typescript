@@ -225,7 +225,8 @@ fn print_other_group_chunks<'a>(
       None => nodes.len(),
     };
     // the comments after an empty statement go on the line of the statement before it when it's
-    // on that line (ex. `a();; // c`), so it's printed with that statement
+    // on that line (ex. `a();; // c`, see `gen_empty_stmt_or_member_comments`), so it's printed
+    // with that statement
     while chunk_end_index < nodes.len()
       && matches!(nodes[chunk_end_index], Node::EmptyStatement(_))
       && nodes[chunk_end_index].start_line_fast(context.program) == nodes[chunk_end_index - 1].end_line_fast(context.program)

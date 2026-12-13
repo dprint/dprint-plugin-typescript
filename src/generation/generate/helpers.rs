@@ -835,7 +835,8 @@ pub(super) fn gen_empty_stmt_or_member_comments<'a>(
       }
       // or on the line after the leading comments
       _ if !leading_comments.is_empty() => items.push_signal(Signal::NewLine),
-      // and otherwise go after what's before it (ex. `a();; // c`)
+      // and otherwise go after what's before it (ex. `a();; // c`), which is why `print_other_group_chunks`
+      // prints an empty statement on the line of the statement before it with that statement
       Some(_) => items.push_space(),
       None => {}
     }
