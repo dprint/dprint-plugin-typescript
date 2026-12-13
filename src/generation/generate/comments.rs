@@ -579,10 +579,11 @@ pub(super) fn get_trailing_comments_same_line<'a>(
   };
   if let Some(comma_end) = comma_end {
     // there's no value after a trailing comma for the comments after it to belong to, so they stay
-    // with this node, which keeps them before the close token (ex. `{ a, /* 1 */ }`)
+    // with this node, which keeps them before the close token (ex. `{ a, /* 1 */ }`, or the `>` of
+    // the type arguments in `f<A, /* 1 */>()`)
     let is_before_close_token = comma_end
       .next_token_fast(context.program)
-      .is_some_and(|token| matches!(token.kind, TokenKind::RParen | TokenKind::RCurly | TokenKind::RBrack));
+      .is_some_and(|token| matches!(token.kind, TokenKind::RParen | TokenKind::RCurly | TokenKind::RBrack | TokenKind::RAngle));
     if is_before_close_token {
       return trailing_comments_on_same_line;
     }
