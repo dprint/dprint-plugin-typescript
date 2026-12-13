@@ -196,3 +196,31 @@ a /* 1 */ = 1;
 (a.b) // 3
  += 1;
 for (a /* 4 */ of b) {}
+
+== should keep the parens when there's a js doc type assertion ==
+/** @type {number | undefined} */ (a) = undefined;
+/** @type {number | undefined} */
+(a) = undefined;
+// not a js doc so won't keep it
+/* @type {number | undefined} */ (a) = undefined;
+
+[expect]
+/** @type {number | undefined} */ (a) = undefined;
+/** @type {number | undefined} */
+(a) = undefined;
+// not a js doc so won't keep it
+/* @type {number | undefined} */ a = undefined;
+
+== should keep the parens when the js doc type assertion is within other parens ==
+(/** @type {T} */ (a)) = b;
+((/** @type {T} */ (a))) = b;
+/** @type {T} */ ((a)) = b;
+[(/** @type {T} */ (a))] = b;
+for ((/** @type {T} */ (a)) of b) {}
+
+[expect]
+/** @type {T} */ (a) = b;
+/** @type {T} */ (a) = b;
+/** @type {T} */ (a) = b;
+[/** @type {T} */ (a)] = b;
+for (/** @type {T} */ (a) of b) {}
