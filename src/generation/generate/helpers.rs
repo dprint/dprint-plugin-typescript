@@ -656,7 +656,7 @@ impl<'a> StmtsGenerator<'a> {
       }
     } else {
       let generated = gen_empty_stmt_or_member_comments(node, self.last_node.as_ref(), context);
-      if generated.has_leading_comments {
+      if generated.has_own_line_comments {
         self.last_node = Some(node.range());
       }
 
@@ -804,14 +804,15 @@ pub(crate) fn get_semicolon_on_later_line<'a>(node: Node<'a>, program: ProgramIn
 
 pub(super) struct GeneratedEmptyStmtOrMemberComments<'a> {
   pub(super) items: PrintItems<'a>,
-  /// Whether it has leading comments, which means what comes next is separated from the empty
-  /// statement rather than from what's before it.
-  pub(super) has_leading_comments: bool,
+  /// Whether it has comments on their own lines, which means what comes next is separated from
+  /// the empty statement rather than from what's before it.
+  pub(super) has_own_line_comments: bool,
 }
 
 /// Generates the comments of an empty statement or class member, which itself isn't generated. The
 /// leading comments go on their own lines after what's before it (ex. the comment in
-/// `a();\n// c\n;b();`) rather than being joined to it.
+/// `a();\n// c\n;b();`) rather than being joined to it. The trailing comments go after what's
+/// before it when it's on the same line (ex. `a();; // c`) and on their own line otherwise.
 pub(super) fn gen_empty_stmt_or_member_comments<'a>(
   node: Node,
   previous_range: Option<&SourceRange>,
@@ -820,16 +821,28 @@ pub(super) fn gen_empty_stmt_or_member_comments<'a>(
   let mut items = PrintItems::new(context.arena);
   let leading_comments = node.leading_comments_fast(context.program);
   let has_leading_comments = leading_comments.clone().any(|comment| !context.has_handled_comment(comment));
+  let mut has_own_line_comments = has_leading_comments;
   items.extend(gen_comments_as_statements(leading_comments.clone(), previous_range, context));
   let trailing_comments = get_trailing_comments_same_line(&node.range(), node.trailing_comments_fast(context.program), context);
   if !trailing_comments.is_empty() {
-    if !leading_comments.is_empty() {
-      items.push_signal(Signal::NewLine);
+    let previous_range = previous_range.filter(|_| !has_leading_comments && trailing_comments.iter().any(|c| !context.has_handled_comment(c)));
+    match previous_range {
+      // they stay on their own line when the empty statement is on a later line than what's before it (ex. `a();\n; // c`)
+      Some(previous_range) if node.start_line_fast(context.program) > previous_range.end_line_fast(context.program) => {
+        items.push_signal(Signal::NewLine);
+        push_blank_lines(&mut items, get_maintained_blank_line_count(previous_range, &node.range(), context));
+        has_own_line_comments = true;
+      }
+      // or on the line after the leading comments
+      _ if !leading_comments.is_empty() => items.push_signal(Signal::NewLine),
+      // and otherwise go after what's before it (ex. `a();; // c`)
+      Some(_) => items.push_space(),
+      None => {}
     }
     items.extend(gen_comment_collection(trailing_comments.into_iter(), None, None, context));
   }
 
-  GeneratedEmptyStmtOrMemberComments { items, has_leading_comments }
+  GeneratedEmptyStmtOrMemberComments { items, has_own_line_comments }
 }
 
 /// Gets the number of blank lines before the import at the index of a run of
@@ -1130,7 +1143,7 @@ where
       let previous_range = last_comment_range.or_else(|| last_node.map(|node| node.range()));
       let generated = gen_empty_stmt_or_member_comments(node, previous_range.as_ref(), context);
       items.extend(generated.items);
-      if generated.has_leading_comments {
+      if generated.has_own_line_comments {
         last_comment_range = Some(node.range());
       }
 
