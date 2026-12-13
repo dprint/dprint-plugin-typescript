@@ -782,7 +782,28 @@ fn keeps_assignment_target_parens<'a>(target: Node<'a>, context: &Context<'a>) -
     | Node::TSNonNullExpression(_) => true,
     _ => false,
   };
-  should_keep && has_surrounding_paren_tokens(target, context)
+  // keep when there is a JSDoc because it could be a type assertion (ex. `/** @type {T} */ (a) = b`)
+  (should_keep || has_js_doc_before_surrounding_parens(target, context)) && has_surrounding_paren_tokens(target, context)
+}
+
+/// Gets if a JSDoc is before any of the parens around the node, which includes
+/// inner parens (ex. `(/** @type {T} */ (a)) = b`).
+fn has_js_doc_before_surrounding_parens<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
+  let program = context.program;
+  let mut range = node.range();
+  while let (Some(previous), Some(next)) = (range.previous_token_fast(program), range.next_token_fast(program))
+    && previous.kind == TokenKind::LParen
+    && next.kind == TokenKind::RParen
+  {
+    range = SourceRange::new(previous.start(), next.end());
+    if range
+      .leading_comments_fast(program)
+      .any(|c| c.kind == CommentKind::Block && c.text.starts_with('*'))
+    {
+      return true;
+    }
+  }
+  false
 }
 
 /// Gets if a statement can't start with the node because its first tokens start a
