@@ -578,6 +578,14 @@ pub(super) fn get_trailing_comments_same_line<'a>(
     context.token_finder.get_next_token_if_comma(&node.range()).map(|t| t.end())
   };
   if let Some(comma_end) = comma_end {
+    // there's no value after a trailing comma for the comments after it to belong to, so they stay
+    // with this node, which keeps them before the close token (ex. `{ a, /* 1 */ }`)
+    let is_before_close_token = comma_end
+      .next_token_fast(context.program)
+      .is_some_and(|token| matches!(token.kind, TokenKind::RParen | TokenKind::RCurly | TokenKind::RBrack));
+    if is_before_close_token {
+      return trailing_comments_on_same_line;
+    }
     let next_token_pos = context.token_finder.get_next_token_pos_after(&comma_end);
     let next_token_pos_line_start = next_token_pos.start_line_fast(context.program);
     if next_token_pos_line_start == node_end_line {
@@ -588,16 +596,11 @@ pub(super) fn get_trailing_comments_same_line<'a>(
     }
     // a jsdoc after the comma that spans multiple lines documents the value that follows it,
     // so it and the comments after it belong to that value instead
-    let is_before_close_token = comma_end
-      .next_token_fast(context.program)
-      .is_some_and(|token| matches!(token.kind, TokenKind::RParen | TokenKind::RCurly | TokenKind::RBrack));
-    if !is_before_close_token {
-      let first_js_doc_index = trailing_comments_on_same_line
-        .iter()
-        .position(|c| c.start() >= comma_end && is_multi_line_js_doc(c, context.program));
-      if let Some(index) = first_js_doc_index {
-        return trailing_comments_on_same_line.into_iter().take(index).collect_in(context.arena.bump());
-      }
+    let first_js_doc_index = trailing_comments_on_same_line
+      .iter()
+      .position(|c| c.start() >= comma_end && is_multi_line_js_doc(c, context.program));
+    if let Some(index) = first_js_doc_index {
+      return trailing_comments_on_same_line.into_iter().take(index).collect_in(context.arena.bump());
     }
   }
   trailing_comments_on_same_line

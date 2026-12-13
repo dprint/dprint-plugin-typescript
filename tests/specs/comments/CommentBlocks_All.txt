@@ -114,3 +114,19 @@ call(/* test */ 5);
 [expect]
 /* test	test */
 /*	test	test	*/
+
+== should keep a block comment after a trailing comma before the close token ==
+const { a, /* 1 */ } = b;
+[c, /* 2 */] = d;
+import { e, /* 3 */ } from "e";
+export { f, /* 4 */ };
+type G = [string, /* 5 */];
+import h from "h" with { type: "json", /* 6 */ };
+
+[expect]
+const { a /* 1 */ } = b;
+[c /* 2 */] = d;
+import { e /* 3 */ } from "e";
+export { f /* 4 */ };
+type G = [string /* 5 */];
+import h from "h" with { type: "json" /* 6 */ };
