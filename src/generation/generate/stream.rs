@@ -220,10 +220,19 @@ fn print_other_group_chunks<'a>(
   let mut chunk_start_index = 0;
   while chunk_start_index < nodes.len() {
     let chunk_start = nodes[chunk_start_index].start();
-    let chunk_end_index = match nodes[chunk_start_index..].iter().position(|node| node.end() - chunk_start >= chunk_len) {
+    let mut chunk_end_index = match nodes[chunk_start_index..].iter().position(|node| node.end() - chunk_start >= chunk_len) {
       Some(index) => chunk_start_index + index + 1,
       None => nodes.len(),
     };
+    // the comments after an empty statement go on the line of the statement before it when it's
+    // on that line (ex. `a();; // c`, see `gen_empty_stmt_or_member_comments`), so it's printed
+    // with that statement
+    while chunk_end_index < nodes.len()
+      && matches!(nodes[chunk_end_index], Node::EmptyStatement(_))
+      && nodes[chunk_end_index].start_line_fast(context.program) == nodes[chunk_end_index - 1].end_line_fast(context.program)
+    {
+      chunk_end_index += 1;
+    }
     printer.print(generator, context, |generator, context| {
       let mut items = PrintItems::new(context.arena);
       for (i, node) in nodes.iter().enumerate().take(chunk_end_index).skip(chunk_start_index) {
