@@ -216,6 +216,15 @@ pub fn is_test_library_call_expr<'a>(node: &CallExpression<'a>, program: Program
       if params.items.len() + usize::from(params.rest.is_some()) > 1 {
         return false;
       }
+      // the header is printed on one line without its newlines, so it can't already span lines (ex. a multi-line object pattern)
+      let header_end = arrow_expr
+        .return_type
+        .as_ref()
+        .map(|return_type| return_type.end())
+        .unwrap_or_else(|| params.end());
+      if header_end.start_line_fast(program) != arrow_expr.start_line_fast(program) {
+        return false;
+      }
       // allow something like `Deno.test("desc", (t) => {})`
       if let Some(param) = params.items.first()
         && has_surrounding_comments(param.into_node(), program)

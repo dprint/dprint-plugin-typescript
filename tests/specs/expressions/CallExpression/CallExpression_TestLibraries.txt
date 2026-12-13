@@ -99,3 +99,49 @@ Deno.test(
         // etc...
     },
 );
+
+== should keep the parameters on multiple lines when they are written that way ==
+test("testing this out", ({
+    page,
+}) => {
+    // etc...
+});
+it("testing this out", (
+    t,
+) => {
+    // etc...
+});
+it("testing this out", (t: {
+    a: string;
+    b: number;
+}) => {
+    // etc...
+});
+Deno.test("testing", async (): Promise<{
+    a: string;
+}> => {
+    // etc...
+});
+
+[expect]
+test("testing this out", ({
+    page,
+}) => {
+    // etc...
+});
+it("testing this out", (
+    t,
+) => {
+    // etc...
+});
+it("testing this out", (t: {
+    a: string;
+    b: number;
+}) => {
+    // etc...
+});
+Deno.test("testing", async (): Promise<{
+    a: string;
+}> => {
+    // etc...
+});
