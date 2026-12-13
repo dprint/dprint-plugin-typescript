@@ -107,6 +107,104 @@ function Test() {
     );
 }
 
+== should support comments surrounding a single string attribute ==
+function Test() {
+    return <View
+        // comment
+        test="5" // test
+        // other
+    ></View>;
+}
+
+[expect]
+function Test() {
+    return (
+        <View
+            // comment
+            test="5" // test
+            // other
+        ></View>
+    );
+}
+
+== should support a line comment after the name before a single string attribute ==
+function Test() {
+    return <View // comment
+        test="5"
+    />;
+}
+
+[expect]
+function Test() {
+    return (
+        <View // comment
+            test="5"
+        />
+    );
+}
+
+== should keep a block comment on its own line before a single string attribute ==
+function Test() {
+    return <View
+        /* comment */
+        test="5"
+    />;
+}
+
+[expect]
+function Test() {
+    return (
+        <View
+            /* comment */
+            test="5"
+        />
+    );
+}
+
+== should keep a single string attribute on its own line after a block comment after the name ==
+function Test() {
+    return <View /* comment */
+        test="5"
+    />;
+}
+
+[expect]
+function Test() {
+    return (
+        <View /* comment */
+            test="5"
+        />
+    );
+}
+
+== should keep a comment on its own line after the attributes on the line of the name ==
+function Test() {
+    return <View test="5"
+        // comment
+    />;
+}
+function Other() {
+    return <View test="5" other={6}
+        /* comment */
+    ></View>;
+}
+
+[expect]
+function Test() {
+    return (
+        <View test="5"
+            // comment
+        />
+    );
+}
+function Other() {
+    return (
+        <View test="5" other={6}
+            /* comment */
+        ></View>
+    );
+}
+
 == should support a block comment after the name ==
 function Test() {
     return <View /* test */

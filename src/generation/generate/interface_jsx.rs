@@ -979,7 +979,13 @@ pub(super) fn gen_jsx_opening_element<'a>(node: &'a JSXOpeningElement<'a>, conte
     items.extend(gen_node(type_args.into_node(), context));
   }
 
-  if node.attributes.len() == 1 && node.type_arguments.is_none() && is_jsx_attr_with_string(&node.attributes[0]) {
+  // a single string attribute is kept on the line of the name, unless it has a line comment or a
+  // comment on another line beside it, which is kept in place by formatting it like more attributes
+  if node.attributes.len() == 1
+    && node.type_arguments.is_none()
+    && is_jsx_attr_with_string(&node.attributes[0])
+    && !has_any_node_comment_on_different_line(&node.attributes[..1], context)
+  {
     items.push_space();
     items.extend(gen_node((&node.attributes[0]).into_node(), context));
   } else if !node.attributes.is_empty() {
@@ -1016,9 +1022,13 @@ pub(super) fn gen_jsx_opening_element<'a>(node: &'a JSXOpeningElement<'a>, conte
 
   let generated_comments = gen_comments_as_statements(last_node_end.trailing_comments_fast(context.program), None, context);
   if !generated_comments.is_empty() {
-    if node.attributes.is_empty() {
-      items.push_signal(Signal::NewLine);
-    }
+    // the attributes only end with a new line when they're on their own lines and the bracket goes on
+    // the next line (ex. not for `<div a="1"\n  // c\n/>`)
+    items.push_condition(if_false(
+      "newLineIfNotStartOfLine",
+      condition_resolvers::is_start_of_line(),
+      Signal::NewLine.into_print_items(context.arena),
+    ));
     items.extend(with_indent(generated_comments));
     items.push_signal(Signal::NewLine);
   }
