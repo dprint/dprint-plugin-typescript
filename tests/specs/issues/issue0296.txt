@@ -20,3 +20,39 @@ const earlyExit = !yesNo() // foo
 const earlyExit = !yesNo(); // foo
 // bar
 [1].forEach(log);
+
+== should not duplicate the comments when the statement is ignored ==
+// dprint-ignore
+const x = 1 // foo
+// bar
+;
+
+[expect]
+// dprint-ignore
+const x = 1 // foo
+// bar
+;
+
+== should keep the comments together for a class member ==
+class A {
+  a = 1 // foo
+  // bar
+  ;
+  b = 2
+}
+
+[expect]
+class A {
+    a = 1; // foo
+    // bar
+    b = 2;
+}
+
+== should keep a block comment before the line comment ==
+const v = a /* x */ // foo
+// bar
+;
+
+[expect]
+const v = a /* x */; // foo
+// bar
