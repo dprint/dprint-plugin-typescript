@@ -164,3 +164,16 @@ const obj2 = {
 
     /* 2 */
 };
+
+== should keep a block comment after the trailing comma of a single-line object beside the last property ==
+const obj = { a: 1, /* 1 */ };
+const obj2 = { a, /* 2 */ /* 3 */ };
+const obj3 = { aaaaaaa: 1, bbbbbbbbbb: 2, /* 4 */ };
+
+[expect]
+const obj = { a: 1 /* 1 */ };
+const obj2 = { a /* 2 */ /* 3 */ };
+const obj3 = {
+    aaaaaaa: 1,
+    bbbbbbbbbb: 2, /* 4 */
+};

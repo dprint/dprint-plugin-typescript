@@ -126,3 +126,14 @@ const w = [
     1,
     // 3
 ];
+
+== should keep a block comment after the trailing comma of a single-line array beside the last element ==
+const u = [1, /* 1 */];
+const v = [aaaaaaaaaaaa, bbbbbbbbbbbbbb, /* 2 */];
+
+[expect]
+const u = [1 /* 1 */];
+const v = [
+    aaaaaaaaaaaa,
+    bbbbbbbbbbbbbb, /* 2 */
+];

@@ -104,3 +104,12 @@ enum Test3 {
     A,
     // 3
 }
+
+== should keep a block comment after the trailing comma of the last member on its line ==
+enum Test { A, B, /* 1 */ }
+
+[expect]
+enum Test {
+    A,
+    B, /* 1 */
+}
