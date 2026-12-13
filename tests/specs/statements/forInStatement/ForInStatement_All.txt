@@ -87,3 +87,16 @@ for (const t in test)
 
 [expect]
 for (const t in test);
+
+== should print a semi-colon for a variable declaration that's the body ==
+for (const t in test) var u = t;
+[u].forEach(f);
+for (const t in test)
+    var u = t;
+
+[expect]
+for (const t in test) var u = t;
+[u].forEach(f);
+for (const t in test) {
+    var u = t;
+}
