@@ -1,0 +1,58 @@
+-- file.ts --
+== should keep consecutive line comments together at the end of a declaration ==
+const earlyExit =
+    !yesNo() // foo
+             // bar
+             // baz
+;
+
+[expect]
+const earlyExit = !yesNo(); // foo
+// bar
+// baz
+
+== should preserve a following statement that starts with a bracket ==
+const earlyExit = !yesNo() // foo
+// bar
+;[1].forEach(log);
+
+[expect]
+const earlyExit = !yesNo(); // foo
+// bar
+[1].forEach(log);
+
+== should not duplicate the comments when the statement is ignored ==
+// dprint-ignore
+const x = 1 // foo
+// bar
+;
+
+[expect]
+// dprint-ignore
+const x = 1 // foo
+// bar
+;
+
+== should keep the comments together for a class member ==
+class A {
+  a = 1 // foo
+  // bar
+  ;
+  b = 2
+}
+
+[expect]
+class A {
+    a = 1; // foo
+    // bar
+    b = 2;
+}
+
+== should keep a block comment before the line comment ==
+const v = a /* x */ // foo
+// bar
+;
+
+[expect]
+const v = a /* x */; // foo
+// bar

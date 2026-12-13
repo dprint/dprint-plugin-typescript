@@ -1,0 +1,9 @@
+~~ useBraces: always ~~
+== should keep the comments together when adding braces ==
+if (x) a // foo
+// bar
+;
+
+[expect]
+if (x) { a; } // foo
+// bar
