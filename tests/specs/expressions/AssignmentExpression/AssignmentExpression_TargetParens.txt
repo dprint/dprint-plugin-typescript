@@ -210,3 +210,17 @@ for (a /* 4 */ of b) {}
 (a) = undefined;
 // not a js doc so won't keep it
 /* @type {number | undefined} */ a = undefined;
+
+== should keep the parens when the js doc type assertion is within other parens ==
+(/** @type {T} */ (a)) = b;
+((/** @type {T} */ (a))) = b;
+/** @type {T} */ ((a)) = b;
+[(/** @type {T} */ (a))] = b;
+for ((/** @type {T} */ (a)) of b) {}
+
+[expect]
+/** @type {T} */ (a) = b;
+/** @type {T} */ (a) = b;
+/** @type {T} */ (a) = b;
+[/** @type {T} */ (a)] = b;
+for (/** @type {T} */ (a) of b) {}
