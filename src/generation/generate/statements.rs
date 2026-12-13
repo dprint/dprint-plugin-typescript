@@ -2137,7 +2137,8 @@ pub(super) fn gen_var_decl<'a>(node: &'a VariableDeclaration<'a>, context: &mut 
 pub(super) fn requires_semi_colon_for_var_or_using_decl<'a>(node: Node<'a>, context: &mut Context<'a>) -> bool {
   context.config.semicolons.is_true()
     && match node.parent(context.program) {
-      // the declaration in a loop's head doesn't have one, but one that's the loop's body does (ex. `for (var a of b) var c = a;`)
+      // the declaration in a loop's head doesn't have one, but one that's
+      // the loop's body does (ex. `for (var a of b) var c = a;`)
       Some(Node::ForInStatement(stmt)) => node.start() >= stmt.body.start(),
       Some(Node::ForOfStatement(stmt)) => node.start() >= stmt.body.start(),
       Some(Node::ForStatement(stmt)) => node.start() >= stmt.body.start(),

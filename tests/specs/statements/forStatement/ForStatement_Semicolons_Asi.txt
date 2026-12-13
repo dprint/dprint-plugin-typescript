@@ -13,8 +13,12 @@ for (var i = 5; i < 5; i++) {
 
 == should not print a semi-colon for a variable declaration that's the body ==
 for (;;) var u = 1;
+[u].forEach(f);
 for (const t of test) var u = t;
+(a || b).c();
 
 [expect]
 for (;;) var u = 1
+;[u].forEach(f)
 for (const t of test) var u = t
+;(a || b).c()
