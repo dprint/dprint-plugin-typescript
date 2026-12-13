@@ -154,3 +154,16 @@ for (
     i++
 ) {
 }
+
+== should print a semi-colon for a variable declaration that's the body ==
+for (var i = 0; i < 5; i++) var u = i;
+[u].forEach(f);
+for (;;)
+    var u = 1;
+
+[expect]
+for (var i = 0; i < 5; i++) var u = i;
+[u].forEach(f);
+for (;;) {
+    var u = 1;
+}
