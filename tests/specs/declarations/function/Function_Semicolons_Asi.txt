@@ -4,3 +4,154 @@ declare function test(): string;
 
 [expect]
 declare function test(): string
+
+== should keep the semi-colon of a declaration without a body before a block ==
+declare function f(): void;
+{ a(); }
+function g(): void;
+{ b(); }
+export function h<T>(a: T): T;
+{ c(); }
+export default function i(): void;
+{ d(); }
+async function j(): Promise<void>;
+{ e(); }
+function* k(): Generator<number>;
+{ f(); }
+export declare function l(): void;
+;
+{ g(); }
+
+[expect]
+declare function f(): void;
+{
+    a()
+}
+function g(): void;
+{
+    b()
+}
+export function h<T>(a: T): T;
+{
+    c()
+}
+export default function i(): void;
+{
+    d()
+}
+async function j(): Promise<void>;
+{
+    e()
+}
+function* k(): Generator<number>;
+{
+    f()
+}
+export declare function l(): void;
+
+{
+    g()
+}
+
+== should keep the semi-colon of an anonymous default export without a body before a block ==
+export default function (): void;
+{ a(); }
+
+[expect]
+export default function(): void;
+{
+    a()
+}
+
+== should keep the semi-colon of a declaration without a body before a block after comments ==
+function f(): void; // c
+{ a(); }
+function g(): void;
+/* c */
+{ b(); }
+function h(): void
+// c
+;
+{ c(); }
+function i(): void;
+// dprint-ignore
+{ d(  ); }
+
+[expect]
+function f(): void; // c
+{
+    a()
+}
+function g(): void;
+/* c */
+{
+    b()
+}
+function h(): void;
+// c
+{
+    c()
+}
+function i(): void;
+// dprint-ignore
+{ d(  ); }
+
+== should keep the semi-colon of a declaration without a body before a block in a namespace or function ==
+namespace N {
+    declare function f(): void;
+    { a(); }
+}
+function g() {
+    function f(): void;
+    { a(); }
+}
+{
+    function h(): void;
+    { b(); }
+}
+
+[expect]
+namespace N {
+    declare function f(): void;
+    {
+        a()
+    }
+}
+function g() {
+    function f(): void;
+    {
+        a()
+    }
+}
+{
+    function h(): void;
+    {
+        b()
+    }
+}
+
+== should not keep the semi-colon of a declaration without a body before other statements ==
+function f(a: string): void;
+function f(a: any) {}
+function g(): void;
+[1].forEach(f);
+function h(): void;
+foo();
+{ a(); }
+{
+    function i(): void;
+}
+
+[expect]
+function f(a: string): void
+function f(a: any) {}
+function g(): void
+;[1].forEach(f)
+function h(): void
+foo()
+{
+    a()
+}
+{
+    function i(): void
+}

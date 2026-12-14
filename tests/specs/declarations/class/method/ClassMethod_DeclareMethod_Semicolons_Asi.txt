@@ -8,3 +8,25 @@ abstract class Test {
 abstract class Test {
     abstract method1(): string
 }
+
+== should not use semi colons for methods without a body before a static block ==
+abstract class Test {
+    abstract method1(): string;
+    method2(): void;
+    method2() {}
+    method3(): void;
+    static {
+        a();
+    }
+}
+
+[expect]
+abstract class Test {
+    abstract method1(): string
+    method2(): void
+    method2() {}
+    method3(): void
+    static {
+        a()
+    }
+}

@@ -458,7 +458,7 @@ pub(super) fn gen_function_decl_or_expr<'a>(node: FunctionDeclOrExprNode<'a>, co
     ));
 
     items.extend(gen_node(body.into_node(), context));
-  } else if context.config.semicolons.is_true() {
+  } else if context.config.semicolons.is_true() || is_block_stmt_after(&node.node, context.program) {
     items.push_sc(sc!(";"));
   }
 
@@ -712,7 +712,7 @@ pub(super) fn gen_interface_decl<'a>(node: &'a TSInterfaceDeclaration<'a>, conte
 
 /// Generates a module declaration with a string name (ex. `declare module "a" {}`).
 pub(super) fn gen_external_module_decl<'a>(node: &'a TSExternalModuleDeclaration<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  gen_module_or_namespace_decl(
+  let mut items = gen_module_or_namespace_decl(
     ModuleOrNamespaceDecl {
       declare: node.declare,
       keyword: Some(sc!("module ")),
@@ -720,7 +720,11 @@ pub(super) fn gen_external_module_decl<'a>(node: &'a TSExternalModuleDeclaration
       body: node.body.as_deref().map(ModuleOrNamespaceBody::ModuleBlock),
     },
     context,
-  )
+  );
+  if node.body.is_none() && (context.config.semicolons.is_true() || is_block_stmt_after(node, context.program)) {
+    items.push_sc(sc!(";"));
+  }
+  items
 }
 
 /// Generates a namespace or module declaration (ex. `namespace a.b.c {}` or `module a {}`).
@@ -846,8 +850,6 @@ pub(super) fn gen_module_or_namespace_decl<'a>(node: ModuleOrNamespaceDecl<'a>, 
           ));
         }
       }
-    } else if context.config.semicolons.is_true() {
-      items.push_sc(sc!(";"));
     }
 
     items
