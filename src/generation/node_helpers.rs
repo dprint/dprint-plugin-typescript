@@ -216,15 +216,6 @@ pub fn is_test_library_call_expr<'a>(node: &CallExpression<'a>, program: Program
       if params.items.len() + usize::from(params.rest.is_some()) > 1 {
         return false;
       }
-      // the header is printed on one line without its newlines, so it can't already span lines (ex. a multi-line object pattern)
-      let header_end = arrow_expr
-        .return_type
-        .as_ref()
-        .map(|return_type| return_type.end())
-        .unwrap_or_else(|| params.end());
-      if header_end.start_line_fast(program) != arrow_expr.start_line_fast(program) {
-        return false;
-      }
       // allow something like `Deno.test("desc", (t) => {})`
       if let Some(param) = params.items.first()
         && has_surrounding_comments(param.into_node(), program)
@@ -235,6 +226,21 @@ pub fn is_test_library_call_expr<'a>(node: &CallExpression<'a>, program: Program
         && has_surrounding_comments(rest.into_node(), program)
       {
         return false;
+      }
+      // a multi-line header is generated without the comments outside its parameter
+      // and return type (ex. `(/* c */): Promise<{\n  a: string;\n}>`)
+      if is_arrow_header_multi_line(arrow_expr, program) {
+        let params_text = params.text_fast(program);
+        let has_empty_parens_comments =
+          params.items.is_empty() && params.rest.is_none() && params_text.len() > 2 && !params_text[1..params_text.len() - 1].trim().is_empty();
+        if has_empty_parens_comments
+          || arrow_expr
+            .return_type
+            .as_ref()
+            .is_some_and(|return_type| has_surrounding_comments(return_type.into_node(), program))
+        {
+          return false;
+        }
       }
     }
     _ => return false,
@@ -267,6 +273,15 @@ pub fn is_test_library_call_expr<'a>(node: &CallExpression<'a>, program: Program
       }
     }
   }
+}
+
+/// Gets if an arrow function's header, up to the end of its return type, spans multiple lines.
+pub fn is_arrow_header_multi_line<'a>(node: &ArrowFunctionExpression<'a>, program: ProgramInfo<'a>) -> bool {
+  let header_end_line = match &node.return_type {
+    Some(return_type) => return_type.end_line_fast(program),
+    None => node.params.end_line_fast(program),
+  };
+  header_end_line != node.start_line_fast(program)
 }
 
 pub fn is_expr_stmt_or_body_with_single_expr_stmt(node: Node) -> bool {

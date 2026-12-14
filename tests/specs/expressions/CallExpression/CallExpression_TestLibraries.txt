@@ -100,15 +100,10 @@ Deno.test(
     },
 );
 
-== should keep the parameters on multiple lines when they are written that way ==
+== should keep a parameter or return type on multiple lines when it is written that way ==
 test("testing this out", ({
     page,
 }) => {
-    // etc...
-});
-it("testing this out", (
-    t,
-) => {
     // etc...
 });
 it("testing this out", (t: {
@@ -120,6 +115,11 @@ it("testing this out", (t: {
 Deno.test("testing", async (): Promise<{
     a: string;
 }> => {
+    // etc...
+});
+test("a", async <T,>({
+    a,
+}: T): Promise<void> => {
     // etc...
 });
 
@@ -129,11 +129,6 @@ test("testing this out", ({
 }) => {
     // etc...
 });
-it("testing this out", (
-    t,
-) => {
-    // etc...
-});
 it("testing this out", (t: {
     a: string;
     b: number;
@@ -145,3 +140,51 @@ Deno.test("testing", async (): Promise<{
 }> => {
     // etc...
 });
+test("a", async <T>({
+    a,
+}: T): Promise<void> => {
+    // etc...
+});
+
+== should keep a multi-line parameter on the line of the call when going above line width ==
+test("testing this out with a long string here", async ({
+    page,
+}) => {
+    // etc...
+});
+
+[expect]
+test("testing this out with a long string here", async ({
+    page,
+}) => {
+    // etc...
+});
+
+== should put the parameters on one line when only the parens are on different lines ==
+it("testing this out", (
+    t,
+) => {
+    // etc...
+});
+
+[expect]
+it("testing this out", (t) => {
+    // etc...
+});
+
+== should format like other calls when there are comments outside a multi-line return type ==
+Deno.test("testing", async (/* c */): Promise<{
+    a: string;
+}> => {
+    // etc...
+});
+
+[expect]
+Deno.test(
+    "testing",
+    async (/* c */): Promise<{
+        a: string;
+    }> => {
+        // etc...
+    },
+);

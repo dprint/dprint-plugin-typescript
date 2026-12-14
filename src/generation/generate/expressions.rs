@@ -126,26 +126,75 @@ pub(super) fn gen_arrow_func_expr<'a>(node: &'a ArrowFunctionExpression<'a>, con
   }
 
   fn gen_inner_arrow<'a>(node: &'a ArrowFunctionExpression<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-    let (header_start_lsil, header_items) = gen_arrow_signature(&ArrowSignature::new(node), context);
-
     // there's no wrapper node around arguments in oxc, so the parent is the call expression
     let is_arrow_in_test_call_expr = match node.into_node().parent(context.program) {
       Some(Node::CallExpression(call_expr)) => !is_optional_chain_call_expr(call_expr) && node_helpers::is_test_library_call_expr(call_expr, context.program),
       _ => false,
     };
-    let mut items = if is_arrow_in_test_call_expr {
-      ir_helpers::with_no_new_lines(header_items)
-    } else if is_hugged_last_arg_arrow(node, context) || is_last_arg_with_single_line_body(node.into_node(), context) {
-      // the arguments aren't in a new line group so the body can break inside its parens, but
-      // the arguments should still break before the header rather than inside its parameters
-      ir_helpers::new_line_group(header_items)
+    let (header_start_lsil, mut items) = if is_arrow_in_test_call_expr && node_helpers::is_arrow_header_multi_line(node, context.program) {
+      gen_test_call_multi_line_arrow_signature(node, context)
     } else {
-      header_items
+      let (header_start_lsil, header_items) = gen_arrow_signature(&ArrowSignature::new(node), context);
+      let header_items = if is_arrow_in_test_call_expr {
+        ir_helpers::with_no_new_lines(header_items)
+      } else if is_hugged_last_arg_arrow(node, context) || is_last_arg_with_single_line_body(node.into_node(), context) {
+        // the arguments aren't in a new line group so the body can break inside its parens, but
+        // the arguments should still break before the header rather than inside its parameters
+        ir_helpers::new_line_group(header_items)
+      } else {
+        header_items
+      };
+      (header_start_lsil, header_items)
     };
 
     items.extend(gen_arrow_body(node, header_start_lsil, context));
 
     items
+  }
+
+  /// Generates the header of an arrow function in a test library call without newlines, like
+  /// other test calls, except in a parameter or return type written over several lines.
+  /// Removing the newlines from those would leave their multi-line layout without them
+  /// (ex. `({page,})`).
+  fn gen_test_call_multi_line_arrow_signature<'a>(node: &'a ArrowFunctionExpression<'a>, context: &mut Context<'a>) -> (LineStartIndentLevel, PrintItems<'a>) {
+    let header_start_lsil = LineStartIndentLevel::new("arrowFunctionExpressionHeaderStart");
+    let mut items = PrintItems::new(context.arena);
+    items.push_info(header_start_lsil);
+
+    let mut start_items = PrintItems::new(context.arena);
+    if node.r#async {
+      start_items.push_sc(sc!("async "));
+    }
+    if let Some(type_params) = &node.type_parameters {
+      start_items.extend(gen_node(type_params.into_node(), context));
+    }
+    items.extend(ir_helpers::with_no_new_lines(start_items));
+
+    // a header on several lines always has parens
+    items.push_sc(sc!("("));
+    if let Some(param) = get_param_nodes(&node.params).next() {
+      items.extend(gen_keeping_multi_line(param, context));
+    }
+    items.push_sc(sc!(")"));
+    if let Some(return_type) = &node.return_type {
+      if context.config.type_annotation_space_before_colon {
+        items.push_space();
+      }
+      items.push_sc(sc!(": "));
+      items.extend(gen_keeping_multi_line((&return_type.type_annotation).into_node(), context));
+    }
+    items.push_sc(sc!(" =>"));
+
+    return (header_start_lsil, items);
+
+    fn gen_keeping_multi_line<'a>(node: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+      let items = gen_node(node, context);
+      if node.start_line_fast(context.program) == node.end_line_fast(context.program) {
+        ir_helpers::with_no_new_lines(items)
+      } else {
+        items
+      }
+    }
   }
 
   fn gen_arrow_body<'a>(node: &'a ArrowFunctionExpression<'a>, header_start_lsil: LineStartIndentLevel, context: &mut Context<'a>) -> PrintItems<'a> {
