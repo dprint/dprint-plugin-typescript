@@ -1,0 +1,6 @@
+~~ semicolons: asi ~~
+== should keep the comment after an ignored node at the end of the file ==
+const y = /* dprint-ignore */ [1,  2]; // c
+
+[expect]
+const y = /* dprint-ignore */ [1,  2] // c

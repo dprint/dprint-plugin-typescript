@@ -61,6 +61,7 @@ impl<'a> CommentTracker<'a> {
       return CommentsIterator::empty(); // avoid going over the tokens
     }
     let mut iterator = CommentsIterator::empty();
+    let is_past_last_token = self.token_index == self.tokens.len();
 
     while let Some(token) = self.tokens.get(self.token_index) {
       iterator.push_slice(comments.leading_comments_slice(token.start()));
@@ -77,6 +78,15 @@ impl<'a> CommentTracker<'a> {
       } else {
         break;
       }
+    }
+
+    // there's no token after the last one to have the comments after it as leading comments,
+    // which is how they're found when the tracker already went past them (ex. `gen_file_text_as_is`)
+    if is_past_last_token
+      && let Some(last_token) = self.tokens.last()
+      && last_token.end() <= end
+    {
+      iterator.push_slice(comments.trailing_comments_slice(last_token.end()));
     }
 
     iterator
