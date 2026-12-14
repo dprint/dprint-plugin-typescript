@@ -46,8 +46,10 @@ const Test5 = <P extends R<S, T>>() => {};
 
 == should keep a block comment after the trailing comma in arrow function type parameters in file parsed as jsx ==
 const Test1 = <T, /* 1 */>() => false;
-const Test2 = <div></div>;
+const Test2 = <T /* 2 */,>() => false;
+const Test3 = <div></div>;
 
 [expect]
 const Test1 = <T, /* 1 */>() => false;
-const Test2 = <div></div>;
+const Test2 = <T, /* 2 */>() => false;
+const Test3 = <div></div>;

@@ -137,6 +137,8 @@ function g<T, /* 2 */>() {}
 class C<T, /* 3 */> {}
 type U = Map<string, /* 4 */>;
 type V = W<X<Y, /* 5 */>>;
+h<A, /** 6
+ */>();
 
 [expect]
 f<A /* 1 */>();
@@ -144,3 +146,7 @@ function g<T /* 2 */>() {}
 class C<T /* 3 */> {}
 type U = Map<string /* 4 */>;
 type V = W<X<Y /* 5 */>>;
+h<
+    A /** 6
+     */
+>();
