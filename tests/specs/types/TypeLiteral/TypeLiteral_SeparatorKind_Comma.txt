@@ -14,3 +14,19 @@ type Test = {
     p: string,
     u: number,
 };
+
+== should not add a comma after an ignored member that ends with one ==
+type Test = {
+    // dprint-ignore
+    p  :  string, // c
+    u: number;
+};
+type Test2 = { /* dprint-ignore */ p  :  string, u: number };
+
+[expect]
+type Test = {
+    // dprint-ignore
+    p  :  string, // c
+    u: number,
+};
+type Test2 = { /* dprint-ignore */ p  :  string, u: number };
