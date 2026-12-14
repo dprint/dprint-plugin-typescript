@@ -1257,7 +1257,22 @@ where
         if space_around {
           items.push_signal(Signal::SpaceIfNotTrailing);
         }
+        let arrow_start_ln = LineNumber::new("arrowStart");
+        items.push_info(arrow_start_ln);
         items.extend(indented_if_start_of_line(generated_node));
+        if trailing_commas == TrailingCommas::OnlyMultiLine {
+          // when the arrow function goes on the line after the open paren, the arguments are
+          // multi-line and get a trailing comma, as they do when the output is formatted again
+          items.push_condition(if_true(
+            "trailingCommaIfArrowOnNextLine",
+            context.arena.alloc_resolver(move |context| {
+              let start_ln = context.resolved_line_number(start_ln)?;
+              let arrow_start_ln = context.resolved_line_number(arrow_start_ln)?;
+              Some(start_ln != arrow_start_ln)
+            }),
+            sc!(",").into_print_items(context.arena),
+          ));
+        }
         // the comma may disappear, so generate any trailing comments on the same line
         if let Some(comma_token) = comma_token {
           items.extend(gen_trailing_comments_same_line(&comma_token.range(), context));
