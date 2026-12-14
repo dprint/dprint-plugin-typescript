@@ -18,3 +18,16 @@ if (b) {
     ;[3,  4].forEach(f);
 }
 ;[5, 6].forEach(f)
+
+== should not take the semi-colon condition of a body without braces for an ignored statement in it ==
+if (a) (function () {
+    // dprint-ignore
+    [1,  2].forEach(f);
+})();
+
+[expect]
+if (a)
+    (function() {
+        // dprint-ignore
+        ;[1,  2].forEach(f);
+    })()

@@ -98,3 +98,13 @@ foo();
 bar() // dprint-ignore
 ;
 [3,  4].forEach(f)
+
+== should not sort an import ignored with the comment before the semi-colon at the start of its line ==
+import { b } from "b"
+// dprint-ignore
+;import  {  a  }  from "a"
+
+[expect]
+import { b } from "b";
+// dprint-ignore
+import  {  a  }  from "a"
