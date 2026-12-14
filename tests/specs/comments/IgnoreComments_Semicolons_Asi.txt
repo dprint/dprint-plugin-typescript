@@ -1,0 +1,111 @@
+~~ semicolons: asi ~~
+== should add a semi-colon before an ignored statement that would continue the one before it ==
+foo();
+// dprint-ignore
+[1,  2].forEach(f);
+bar();
+
+// dprint-ignore
+(a  ||  b).c();
+baz(); // dprint-ignore
+`x${ 1 }`;
+function g() {
+    h();
+    // dprint-ignore
+    [3,  4].forEach(f);
+}
+switch (c) {
+    case 1:
+        // dprint-ignore
+        [5,  6].forEach(f);
+}
+
+[expect]
+foo()
+// dprint-ignore
+;[1,  2].forEach(f);
+bar()
+
+// dprint-ignore
+;(a  ||  b).c();
+baz() // dprint-ignore
+;`x${ 1 }`;
+function g() {
+    h()
+    // dprint-ignore
+    ;[3,  4].forEach(f);
+}
+switch (c) {
+    case 1:
+        // dprint-ignore
+        ;[5,  6].forEach(f);
+}
+
+== should not add a semi-colon before an ignored statement that can't continue the one before it ==
+foo();
+// dprint-ignore
+++x;
+// dprint-ignore
+const  y  =  1;
+label: // dprint-ignore
+    [1,  2].forEach(f);
+do // dprint-ignore
+    [3,  4].forEach(f);
+while (a);
+
+[expect]
+foo()
+// dprint-ignore
+++x;
+// dprint-ignore
+const  y  =  1;
+label:
+// dprint-ignore
+[1,  2].forEach(f);
+do // dprint-ignore
+[3,  4].forEach(f);
+while (a)
+
+== should ignore a statement with the ignore comment before the semi-colon at the start of its line ==
+foo()
+// dprint-ignore
+;[1,  2].forEach(f)
+bar() // dprint-ignore
+;(a  ||  b).c()
+// dprint-ignore
+;[3,  4].forEach(f)
+function g() {
+    // dprint-ignore
+    ;[5,  6].forEach(f)
+}
+
+[expect]
+foo()
+// dprint-ignore
+;[1,  2].forEach(f)
+bar() // dprint-ignore
+;(a  ||  b).c()
+// dprint-ignore
+;[3,  4].forEach(f)
+function g() {
+    // dprint-ignore
+    ;[5,  6].forEach(f)
+}
+
+== should keep the comments before an ignored statement's semi-colon on a later line with what's after it ==
+foo();
+// dprint-ignore
+(a  ||  b).c()
+// dprint-ignore
+;[1,  2].forEach(f)
+// comment
+;[3,  4].forEach(f)
+
+[expect]
+foo()
+// dprint-ignore
+;(a  ||  b).c()
+// dprint-ignore
+;[1,  2].forEach(f)
+// comment
+;[3, 4].forEach(f)

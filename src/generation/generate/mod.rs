@@ -158,7 +158,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       items.extend(gen_comment_collection(leading_comments_on_previous_lines, None, None, context));
     } else {
       let leading_comments = context.comments.leading_comments_with_previous(node_start);
-      has_ignore_comment = get_has_ignore_comment(&leading_comments, node, context);
+      has_ignore_comment = get_has_ignore_comment(&leading_comments, node, context) || has_ignore_comment_before_line_start_semicolon(node, context);
       if !leading_comments.is_empty() {
         items.extend(gen_comments_as_leading(&node_range, leading_comments, context));
       }
@@ -168,13 +168,20 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   // generate the node
   if has_ignore_comment {
     items.push_force_current_line_indentation();
+    if let Node::ExpressionStatement(stmt) = node {
+      items.extend(gen_semicolon_before_ignored_expr_stmt(stmt, context));
+    }
     let (node_text, node_text_end) = if node_kind == NodeKind::JSXText {
       // keep the leading text, but leave the trailing text to be formatted if on a separate line
       let node_text = node.text_fast(context.program);
       let end_trim = node_text.trim_end_matches(utils::is_jsx_whitespace_char);
       (if node_text[end_trim.len()..].contains('\n') { end_trim } else { node_text }, node_end)
     } else {
-      (node.text_fast(context.program), node_end)
+      let end = match get_semicolon_on_later_line(node, context.program) {
+        Some((previous_token, _)) if is_ignored_text_before_later_line_semicolon(node, context) => previous_token.end(),
+        _ => node_end,
+      };
+      (SourceRange::new(node_start, end).text_fast(context.program), end)
     };
     let node_items = gen_file_text_as_is(node_text, node_text_end, TrimLineEnds::No, context);
     items.extend(inner_gen(node_items, context));
@@ -644,6 +651,85 @@ pub(super) fn get_has_ignore_comment<'a>(leading_comments: &CommentsIterator<'a>
 
     iterator
   }
+}
+
+/// Gets if the statement has an ignore comment before a semicolon right before it that starts its
+/// line, which is where `semicolons: asi` puts the comments before a statement (ex.
+/// `foo()\n// dprint-ignore\n;[1,  2].f()`). The semicolon ends the statement before or is an
+/// empty statement, so these comments aren't the statement's leading comments, though they're
+/// before it like those are.
+fn has_ignore_comment_before_line_start_semicolon<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
+  if !context.has_ignore_node_comment_text || !is_in_statement_list(node, context.program) {
+    return false;
+  }
+  let program = context.program;
+  let Some(semicolon) = node.previous_token_fast(program).filter(|token| token.kind == TokenKind::Semicolon) else {
+    return false;
+  };
+  let previous_token = semicolon.previous_token_fast(program);
+  if previous_token.is_some_and(|token| token.end_line_fast(program) == semicolon.start_line_fast(program)) {
+    return false;
+  }
+  // like the leading comments of a statement, these include the ones after the code on the line before
+  let trailing_comments = previous_token.map(|token| token.end().trailing_comments_fast(program));
+  trailing_comments
+    .into_iter()
+    .flatten()
+    .chain(semicolon.start().leading_comments_fast(program))
+    .any(|comment| ir_helpers::text_has_dprint_ignore(comment.text, &context.config.ignore_node_comment_text))
+}
+
+/// Gets if an ignored statement's text ends before its semicolon on a later line and the comments
+/// before that, which is with `semicolons: asi`. Those go with what's after it, like they do for
+/// the statements that aren't ignored (ex. the `;` in `a()\n;[1].f()` is generated with `[1].f()`).
+pub(super) fn is_ignored_text_before_later_line_semicolon<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
+  context.config.semicolons == Semicolons::Asi && is_in_statement_list(node, context.program)
+}
+
+/// Gets if the statement has an ignore comment before it, including one before the semicolon
+/// starting its line (see `has_ignore_comment_before_line_start_semicolon`).
+pub(super) fn has_stmt_ignore_comment<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
+  get_has_ignore_comment(&node.leading_comments_fast(context.program), node, context) || has_ignore_comment_before_line_start_semicolon(node, context)
+}
+
+/// Generates the semicolon that `semicolons: asi` puts before an ignored expression statement that
+/// would otherwise continue the statement before it, like it does before the ones that aren't
+/// ignored (see `gen_expr_stmt_like`).
+fn gen_semicolon_before_ignored_expr_stmt<'a>(stmt: &'a ExpressionStatement<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
+  if context.config.semicolons.is_true() {
+    return items;
+  }
+  // a body without braces stores this for its statement, so it's taken whether it's used or not
+  let brace_condition_ref = context.take_expr_stmt_single_line_parent_brace_ref();
+  let node = stmt.into_node();
+  // nothing before the body of a do while or labeled statement can continue into it
+  if matches!(node.parent(context.program), Some(Node::DoWhileStatement(_) | Node::LabeledStatement(_))) {
+    return items;
+  }
+  let text = node.text_fast(context.program);
+  if text.starts_with("++") || text.starts_with("--") || !text.chars().next().is_some_and(utils::is_prefix_semi_colon_insertion_char) {
+    return items;
+  }
+  match brace_condition_ref {
+    // a semicolon before a body without braces would be the body (ex. `if (a) ;[1].f()`)
+    Some(brace_condition_ref) => items.push_condition(if_true(
+      "semiColonIfBrace",
+      context.arena.alloc_resolver(move |context| context.resolved_condition(&brace_condition_ref)),
+      sc!(";").into_print_items(context.arena),
+    )),
+    None => items.push_sc(sc!(";")),
+  }
+  items
+}
+
+/// Gets if the node is in a list of statements, rather than being the body of a statement like an
+/// if statement's.
+fn is_in_statement_list<'a>(node: Node<'a>, program: ProgramInfo<'a>) -> bool {
+  matches!(
+    node.parent(program),
+    Some(Node::Program(_) | Node::BlockStatement(_) | Node::FunctionBody(_) | Node::StaticBlock(_) | Node::SwitchCase(_) | Node::TSModuleBlock(_))
+  )
 }
 
 pub(super) fn is_ignore_jsx_expr_container<'a>(node: Node<'a>, context: &Context<'a>) -> bool {

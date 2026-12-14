@@ -1,0 +1,20 @@
+~~ semicolons: asi, useBraces: maintain ~~
+== should only add a semi-colon before an ignored body when it has braces ==
+if (a)
+    // dprint-ignore
+    [1,  2].forEach(f);
+if (b) {
+    // dprint-ignore
+    [3,  4].forEach(f);
+}
+[5, 6].forEach(f);
+
+[expect]
+if (a)
+    // dprint-ignore
+    [1,  2].forEach(f);
+if (b) {
+    // dprint-ignore
+    ;[3,  4].forEach(f);
+}
+;[5, 6].forEach(f)
