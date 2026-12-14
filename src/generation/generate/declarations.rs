@@ -458,7 +458,7 @@ pub(super) fn gen_function_decl_or_expr<'a>(node: FunctionDeclOrExprNode<'a>, co
     ));
 
     items.extend(gen_node(body.into_node(), context));
-  } else if context.config.semicolons.is_true() || is_block_stmt_after(node.node, context.program) {
+  } else if context.config.semicolons.is_true() || is_block_stmt_after(&node.node, context.program) {
     items.push_sc(sc!(";"));
   }
 
@@ -721,7 +721,7 @@ pub(super) fn gen_external_module_decl<'a>(node: &'a TSExternalModuleDeclaration
     },
     context,
   );
-  if node.body.is_none() && (context.config.semicolons.is_true() || is_block_stmt_after(node.into_node(), context.program)) {
+  if node.body.is_none() && (context.config.semicolons.is_true() || is_block_stmt_after(node, context.program)) {
     items.push_sc(sc!(";"));
   }
   items
@@ -974,15 +974,4 @@ pub(super) fn gen_export_named_specifier<'a>(node: &'a ExportSpecifier<'a>, cont
   }
 
   items
-}
-
-/// Gets if a block statement comes after the declaration, which would become its body if it doesn't
-/// have one and its semicolon were left out (ex. the `{}` in `declare function f(): void;\n{}`).
-fn is_block_stmt_after<'a>(node: Node<'a>, program: ProgramInfo<'a>) -> bool {
-  // the empty statements in between aren't generated with `semicolons: asi`
-  node
-    .next_tokens_fast(program)
-    .iter()
-    .find(|token| token.kind != TokenKind::Semicolon)
-    .is_some_and(|token| token.kind == TokenKind::LCurly)
 }

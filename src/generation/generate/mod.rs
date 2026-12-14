@@ -699,13 +699,10 @@ pub(super) fn is_semicolon_left_out_of_ignored_text<'a>(node: Node<'a>, semicolo
   if context.config.semicolons != Semicolons::Asi || !is_in_statement_list(node, program) || ends_with_empty_stmt(node) {
     return false;
   }
-  let next_tokens = semicolon.next_tokens_fast(program);
-  if next_tokens.first().is_none_or(|token| token.kind == TokenKind::RCurly) {
+  if semicolon.next_token_fast(program).is_none_or(|token| token.kind == TokenKind::RCurly) {
     return false;
   }
-  // the empty statements in between aren't generated
-  let next_stmt_token = next_tokens.iter().find(|token| token.kind != TokenKind::Semicolon);
-  return !next_stmt_token.is_some_and(|token| token.kind == TokenKind::LCurly);
+  return !is_block_stmt_after(semicolon, program);
 
   /// Gets if the statement ends with an empty statement, which is its body or the body of the
   /// statement that ends it (ex. `while (a) ;` or `if (a) b(); else ;`).

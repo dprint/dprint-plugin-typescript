@@ -803,6 +803,18 @@ pub(crate) fn get_semicolon_on_later_line<'a>(node: Node<'a>, program: ProgramIn
   (semicolon.kind == TokenKind::Semicolon && previous_token.end_line_fast(program) < semicolon.start_line_fast(program)).then_some((previous_token, semicolon))
 }
 
+/// Gets if a block statement is the next statement after the range, which would become the body of
+/// a declaration without one before it if the declaration's semicolon were left out (ex. the `{}`
+/// in `declare function f(): void;\n{}`).
+pub(super) fn is_block_stmt_after<'a>(range: &impl SourceRanged, program: ProgramInfo<'a>) -> bool {
+  // the empty statements in between aren't generated with `semicolons: asi`
+  range
+    .next_tokens_fast(program)
+    .iter()
+    .find(|token| token.kind != TokenKind::Semicolon)
+    .is_some_and(|token| token.kind == TokenKind::LCurly)
+}
+
 pub(super) struct GeneratedEmptyStmtOrMemberComments<'a> {
   pub(super) items: PrintItems<'a>,
   /// Whether it has comments on their own lines, which means what comes next is separated from
