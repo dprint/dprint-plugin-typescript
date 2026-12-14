@@ -130,3 +130,23 @@ import { e /* 3 */ } from "e";
 export { f /* 4 */ };
 type G = [string /* 5 */];
 import h from "h" with { type: "json" /* 6 */ };
+
+== should keep a block comment after a trailing comma before the close angle bracket ==
+f<A, /* 1 */>();
+function g<T, /* 2 */>() {}
+class C<T, /* 3 */> {}
+type U = Map<string, /* 4 */>;
+type V = W<X<Y, /* 5 */>>;
+h<A, /** 6
+ */>();
+
+[expect]
+f<A /* 1 */>();
+function g<T /* 2 */>() {}
+class C<T /* 3 */> {}
+type U = Map<string /* 4 */>;
+type V = W<X<Y /* 5 */>>;
+h<
+    A /** 6
+     */
+>();

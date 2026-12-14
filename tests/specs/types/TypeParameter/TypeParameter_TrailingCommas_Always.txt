@@ -1,0 +1,7 @@
+~~ typeParameters.trailingCommas: always ~~
+== should keep a block comment after the trailing comma inside the type parameters ==
+function j<T, /* c */
+>() {}
+
+[expect]
+function j<T, /* c */>() {}
