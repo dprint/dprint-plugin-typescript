@@ -141,6 +141,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   let node_start = node_range.start;
   let node_end = node_range.end;
   let mut has_ignore_comment = false;
+  let mut ignored_text_end = node_end;
 
   // do not get the comments for the program as this will be handled in gen_statements
   if node_kind != NodeKind::Program {
@@ -182,6 +183,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       let end = get_semicolon_left_out_of_ignored_text(node, context).map_or(node_end, |(previous_token, _)| previous_token.end());
       (SourceRange::new(node_start, end).text_fast(context.program), end)
     };
+    ignored_text_end = node_text_end;
     let node_items = gen_file_text_as_is(node_text, node_text_end, TrimLineEnds::No, context);
     items.extend(inner_gen(node_items, context));
   } else {
@@ -191,9 +193,16 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   // Get the trailing comments -- This needs to be done based on the parse
   // stack order because certain nodes like binary expressions are flattened
   if node_end != parent_end || context.parent().kind() == NodeKind::Program {
-    // generating an ignored node's text already went past its trailing comments (see `gen_file_text_as_is`)
+    // generating an ignored node's text already went past its trailing comments (see
+    // `gen_file_text_as_is`), which include the ones after its text when that ends before a
+    // semicolon left out of it (see `get_semicolon_left_out_of_ignored_text`)
     let trailing_comments = if has_ignore_comment {
-      node_end.trailing_comments_fast(context.program)
+      let mut comments = CommentsIterator::empty();
+      if ignored_text_end < node_end {
+        comments.extend(ignored_text_end.trailing_comments_fast(context.program));
+      }
+      comments.extend(node_end.trailing_comments_fast(context.program));
+      comments
     } else {
       context.comments.trailing_comments_with_previous(node_end)
     };

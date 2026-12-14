@@ -225,3 +225,27 @@ namespace N {
         m()
     }
 }
+
+== should keep the comment after an ignored statement on its line when its semi-colon is left out ==
+foo()
+// dprint-ignore
+bar(  1,  2 ) // why
+;(async () => {})()
+function f() {
+    foo()
+    // dprint-ignore
+    baz(  1,  2 ) /* why */
+    ;[3].forEach(f)
+}
+
+[expect]
+foo()
+// dprint-ignore
+bar(  1,  2 ) // why
+;(async () => {})()
+function f() {
+    foo()
+    // dprint-ignore
+    baz(  1,  2 ) /* why */
+    ;[3].forEach(f)
+}
