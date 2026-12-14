@@ -4,3 +4,25 @@ declare module "testing";
 
 [expect]
 declare module "testing"
+
+== should keep the semi-colon before a block ==
+declare module "a";
+{ a(); }
+declare module "b"; // c
+;
+{ b(); }
+declare module "c";
+foo();
+
+[expect]
+declare module "a";
+{
+    a()
+}
+declare module "b"; // c
+
+{
+    b()
+}
+declare module "c"
+foo()
