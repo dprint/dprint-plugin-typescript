@@ -161,7 +161,7 @@ function Test() {
     );
 }
 
-== should keep a single string attribute on its own line after a block comment after the name ==
+== should keep a single string attribute on the line of the name after a block comment on that line ==
 function Test() {
     return <View /* comment */
         test="5"
@@ -170,11 +170,7 @@ function Test() {
 
 [expect]
 function Test() {
-    return (
-        <View /* comment */
-            test="5"
-        />
-    );
+    return <View /* comment */ test="5" />;
 }
 
 == should keep a comment on its own line after the attributes on the line of the name ==

@@ -979,12 +979,12 @@ pub(super) fn gen_jsx_opening_element<'a>(node: &'a JSXOpeningElement<'a>, conte
     items.extend(gen_node(type_args.into_node(), context));
   }
 
-  // a single string attribute is kept on the line of the name, unless it has a line comment or a
-  // comment on another line beside it, which is kept in place by formatting it like more attributes
+  // a single string attribute is kept on the line of the name, unless a comment before it ends its
+  // line, which is kept in place by formatting it like more attributes
   if node.attributes.len() == 1
     && node.type_arguments.is_none()
     && is_jsx_attr_with_string(&node.attributes[0])
-    && !has_any_node_comment_on_different_line(&node.attributes[..1], context)
+    && !has_comment_ending_line_before(node, &node.attributes[0], context)
   {
     items.push_space();
     items.extend(gen_node((&node.attributes[0]).into_node(), context));
@@ -1083,6 +1083,18 @@ pub(super) fn gen_jsx_opening_element<'a>(node: &'a JSXOpeningElement<'a>, conte
       return matches!(value, JSXAttributeValue::StringLiteral(_));
     }
     false
+  }
+
+  /// Gets if a comment before the attribute ends its line, which is a line comment or one on a line
+  /// of its own (ex. `<div\n  /* c */\n  a="1"\n/>`). A block comment on the line of the name or the
+  /// attribute stays there with the attribute on the line of the name.
+  fn has_comment_ending_line_before<'a>(node: &'a JSXOpeningElement<'a>, attr: &'a JSXAttributeItem<'a>, context: &Context<'a>) -> bool {
+    let program = context.program;
+    let name_end_line = node.name.end_line_fast(program);
+    let attr_start_line = attr.start_line_fast(program);
+    attr.leading_comments_fast(program).any(|comment| {
+      comment.kind == CommentKind::Line || (comment.start_line_fast(program) > name_end_line && comment.end_line_fast(program) < attr_start_line)
+    })
   }
 }
 
