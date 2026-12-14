@@ -2062,10 +2062,11 @@ pub(super) fn gen_node_with_separator<'a>(value: Node<'a>, generated_separator: 
     PrintItems::new(context.arena)
   };
 
-  // if the current node is ignored and already has a semi-colon, then skip adding a separator
-  let is_ignored_with_semi_colon =
-    value.text_fast(context.program).ends_with(';') && get_has_ignore_comment(&value.leading_comments_fast(context.program), value, context);
-  if is_ignored_with_semi_colon {
+  // if the current node is ignored and already ends with its separator (ex. the `;` or `,` of a type
+  // literal member), then skip adding one
+  let is_ignored_with_separator =
+    value.text_fast(context.program).ends_with([';', ',']) && get_has_ignore_comment(&value.leading_comments_fast(context.program), value, context);
+  if is_ignored_with_separator {
     items.extend(gen_node(value, context));
   } else {
     // the comments before a comma that's within the node (ex. in a type literal member) are generated

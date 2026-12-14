@@ -108,3 +108,41 @@ import { b } from "b"
 import { b } from "b";
 // dprint-ignore
 import  {  a  }  from "a"
+
+== should not add a separator after an ignored type member that ends with a comma ==
+interface I {
+    // dprint-ignore
+    a  :  string,
+    b: number;
+    // dprint-ignore
+    m  (): void,
+    // dprint-ignore
+    [k  :  string]: any,
+}
+
+type T = {
+    // dprint-ignore
+    a  :  string, // c
+    b: number;
+};
+
+type U = { /* dprint-ignore */ a  :  string, b: number };
+
+[expect]
+interface I {
+    // dprint-ignore
+    a  :  string,
+    b: number;
+    // dprint-ignore
+    m  (): void,
+    // dprint-ignore
+    [k  :  string]: any,
+}
+
+type T = {
+    // dprint-ignore
+    a  :  string, // c
+    b: number;
+};
+
+type U = { /* dprint-ignore */ a  :  string, b: number };
