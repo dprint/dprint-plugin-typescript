@@ -180,7 +180,9 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       let end_trim = node_text.trim_end_matches(utils::is_jsx_whitespace_char);
       (if node_text[end_trim.len()..].contains('\n') { end_trim } else { node_text }, node_end)
     } else {
-      let end = get_semicolon_left_out_of_ignored_text(node, context).map_or(node_end, |(previous_token, _)| previous_token.end());
+      let end = get_semicolon_on_later_line(node, context.program)
+        .filter(|(_, semicolon)| is_semicolon_left_out_of_ignored_text(node, semicolon, context))
+        .map_or(node_end, |(previous_token, _)| previous_token.end());
       (SourceRange::new(node_start, end).text_fast(context.program), end)
     };
     ignored_text_end = node_text_end;
@@ -195,7 +197,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   if node_end != parent_end || context.parent().kind() == NodeKind::Program {
     // generating an ignored node's text already went past its trailing comments (see
     // `gen_file_text_as_is`), which include the ones after its text when that ends before a
-    // semicolon left out of it (see `get_semicolon_left_out_of_ignored_text`)
+    // semicolon left out of it (see `is_semicolon_left_out_of_ignored_text`)
     let trailing_comments = if has_ignore_comment {
       let mut comments = CommentsIterator::empty();
       if ignored_text_end < node_end {
@@ -686,29 +688,25 @@ pub(super) fn has_ignore_comment_before_line_start_semicolon<'a>(node: Node<'a>,
     .any(|comment| ir_helpers::text_has_dprint_ignore(comment.text, ignore_comment_text))
 }
 
-/// Gets the semicolon on a later line that ends an ignored statement in a list of statements, which
-/// `semicolons: asi` leaves out of its text along with the comments before it when another
-/// statement follows, since they go with that statement like they do for the statements that
-/// aren't ignored (ex. the `;` in `a()\n;[1].f()` is generated with `[1].f()`). It stays in the text
-/// when it's an empty body (ex. `while (a)\n  ;`) or before a block, which would otherwise be the
-/// body of a declaration without one (ex. `function f(): void\n;\n{}`).
-pub(super) fn get_semicolon_left_out_of_ignored_text<'a>(node: Node<'a>, context: &Context<'a>) -> Option<(&'a TokenAndSpan, &'a TokenAndSpan)> {
+/// Gets if the semicolon on a later line that ends an ignored statement in a list of statements
+/// (see `get_semicolon_on_later_line`) is left out of its text, which `semicolons: asi` does along
+/// with the comments before it when another statement follows, since they go with that statement
+/// like they do for the statements that aren't ignored (ex. the `;` in `a()\n;[1].f()` is generated
+/// with `[1].f()`). It stays in the text when it's an empty body (ex. `while (a)\n  ;`) or before a
+/// block, which would otherwise be the body of a declaration without one (ex.
+/// `function f(): void\n;\n{}`).
+pub(super) fn is_semicolon_left_out_of_ignored_text<'a>(node: Node<'a>, semicolon: &TokenAndSpan, context: &Context<'a>) -> bool {
   let program = context.program;
   if context.config.semicolons != Semicolons::Asi || !is_in_statement_list(node, program) || ends_with_empty_stmt(node) {
-    return None;
+    return false;
   }
-  let (previous_token, semicolon) = get_semicolon_on_later_line(node, program)?;
-  let mut next_token = semicolon.next_token_fast(program);
-  if next_token.is_none_or(|token| token.kind == TokenKind::RCurly) {
-    return None;
+  let next_tokens = semicolon.next_tokens_fast(program);
+  if next_tokens.first().is_none_or(|token| token.kind == TokenKind::RCurly) {
+    return false;
   }
-  while let Some(token) = next_token.filter(|token| token.kind == TokenKind::Semicolon) {
-    next_token = token.next_token_fast(program);
-  }
-  if next_token.is_some_and(|token| token.kind == TokenKind::LCurly) {
-    return None;
-  }
-  return Some((previous_token, semicolon));
+  // the empty statements in between aren't generated
+  let next_stmt_token = next_tokens.iter().find(|token| token.kind != TokenKind::Semicolon);
+  return !next_stmt_token.is_some_and(|token| token.kind == TokenKind::LCurly);
 
   /// Gets if the statement ends with an empty statement, which is its body or the body of the
   /// statement that ends it (ex. `while (a) ;` or `if (a) b(); else ;`).

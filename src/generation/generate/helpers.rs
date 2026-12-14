@@ -724,11 +724,9 @@ pub(super) fn gen_node_with_comments_before_semicolon_on_later_line<'a>(
 ) -> GeneratedNodeWithCommentsAfter<'a> {
   let program = context.program;
   // an ignored node's text already includes the comments before the semicolon, unless the
-  // semicolon is left out of it (see `get_semicolon_left_out_of_ignored_text`)
-  let semicolon_on_later_line = match get_semicolon_left_out_of_ignored_text(node, context) {
-    Some(semicolon) => Some(semicolon),
-    None => get_semicolon_on_later_line(node, program).filter(|_| !has_stmt_ignore_comment(node, context)),
-  };
+  // semicolon is left out of it (see `is_semicolon_left_out_of_ignored_text`)
+  let semicolon_on_later_line = get_semicolon_on_later_line(node, program)
+    .filter(|(_, semicolon)| !has_stmt_ignore_comment(node, context) || is_semicolon_left_out_of_ignored_text(node, semicolon, context));
   let Some((previous_token, semicolon)) = semicolon_on_later_line else {
     let node_items = gen_inner(node, context);
     return GeneratedNodeWithCommentsAfter::new(node_items, node);
