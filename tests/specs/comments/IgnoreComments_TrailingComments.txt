@@ -1,0 +1,83 @@
+== should keep the comment after an ignored last statement ==
+a();
+// dprint-ignore
+const  x  =  1; // c
+
+[expect]
+a();
+// dprint-ignore
+const  x  =  1; // c
+
+== should keep the block comment after an ignored last statement without a semi-colon ==
+// dprint-ignore
+foo  () /* c */
+
+[expect]
+// dprint-ignore
+foo  () /* c */
+
+== should keep the comment after an ignored node at the end of the file ==
+const x = /* dprint-ignore */ [1,  2] // c
+
+[expect]
+const x = /* dprint-ignore */ [1,  2]; // c
+
+== should keep the comment after an ignored default export at the end of the file ==
+export default /* dprint-ignore */ [1,  2] // c
+
+[expect]
+export default /* dprint-ignore */ [1,  2]; // c
+
+== should keep the comment after an ignored type at the end of the file ==
+type T = /* dprint-ignore */ A<  B  > // c
+
+[expect]
+type T = /* dprint-ignore */ A<  B  >; // c
+
+== should keep the comment after an ignored computed property at the end of the file ==
+a/* dprint-ignore */[ 1 ] // c
+
+[expect]
+a /* dprint-ignore */[ 1 ]; // c
+
+== should keep the comment after an ignored labeled statement body at the end of the file ==
+a:
+// dprint-ignore
+foo  () // c
+
+[expect]
+a:
+// dprint-ignore
+foo  () // c
+
+== should keep the comment between an ignored value and its comma ==
+foo(/* dprint-ignore */ a  +  b /* c1 */, d);
+const g = 1, /* dprint-ignore */ h  =  [1,  2] /* c2 */, i = 1;
+const o = {
+    // dprint-ignore
+    a:  1 /* c3 */,
+    b: 2,
+};
+type U = G</* dprint-ignore */ A<  B  > /* c4 */, C>;
+import { /* dprint-ignore */ x  as  y /* c5 */, z } from "m";
+enum E {
+    // dprint-ignore
+    A  =  1 /* c6 */,
+    B,
+}
+
+[expect]
+foo(/* dprint-ignore */ a  +  b, /* c1 */ d);
+const g = 1, /* dprint-ignore */ h  =  [1,  2], /* c2 */ i = 1;
+const o = {
+    // dprint-ignore
+    a:  1, /* c3 */
+    b: 2,
+};
+type U = G</* dprint-ignore */ A<  B  >, /* c4 */ C>;
+import { /* dprint-ignore */ x  as  y, /* c5 */ z } from "m";
+enum E {
+    // dprint-ignore
+    A  =  1, /* c6 */
+    B,
+}
