@@ -723,9 +723,10 @@ pub(super) fn gen_node_with_comments_before_semicolon_on_later_line<'a>(
   context: &mut Context<'a>,
 ) -> GeneratedNodeWithCommentsAfter<'a> {
   let program = context.program;
-  // an ignored node's text already includes the comments before the semicolon
-  let semicolon_on_later_line =
-    get_semicolon_on_later_line(node, program).filter(|_| !get_has_ignore_comment(&node.leading_comments_fast(program), node, context));
+  // an ignored node's text already includes the comments before the semicolon, unless the
+  // semicolon is left out of it (see `is_semicolon_left_out_of_ignored_text`)
+  let semicolon_on_later_line = get_semicolon_on_later_line(node, program)
+    .filter(|(_, semicolon)| !has_stmt_ignore_comment(node, context) || is_semicolon_left_out_of_ignored_text(node, semicolon, context));
   let Some((previous_token, semicolon)) = semicolon_on_later_line else {
     let node_items = gen_inner(node, context);
     return GeneratedNodeWithCommentsAfter::new(node_items, node);
@@ -919,6 +920,7 @@ pub(crate) fn get_stmt_group_kind(stmt: Node, program: ProgramInfo, config: &Con
     stmt
       .leading_comments_fast(program)
       .any(|comment| ir_helpers::text_has_dprint_ignore(comment.text, &config.ignore_node_comment_text))
+      || has_ignore_comment_before_line_start_semicolon(stmt, program, &config.ignore_node_comment_text)
   };
   if stmt_group_kind != StmtGroupKind::Other && is_ignored() {
     StmtGroupKind::Other

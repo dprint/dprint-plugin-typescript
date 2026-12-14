@@ -141,6 +141,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   let node_start = node_range.start;
   let node_end = node_range.end;
   let mut has_ignore_comment = false;
+  let mut ignored_text_end = node_end;
 
   // do not get the comments for the program as this will be handled in gen_statements
   if node_kind != NodeKind::Program {
@@ -158,7 +159,9 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       items.extend(gen_comment_collection(leading_comments_on_previous_lines, None, None, context));
     } else {
       let leading_comments = context.comments.leading_comments_with_previous(node_start);
-      has_ignore_comment = get_has_ignore_comment(&leading_comments, node, context);
+      has_ignore_comment = get_has_ignore_comment(&leading_comments, node, context)
+        || context.has_ignore_node_comment_text
+          && has_ignore_comment_before_line_start_semicolon(node, context.program, &context.config.ignore_node_comment_text);
       if !leading_comments.is_empty() {
         items.extend(gen_comments_as_leading(&node_range, leading_comments, context));
       }
@@ -168,14 +171,21 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   // generate the node
   if has_ignore_comment {
     items.push_force_current_line_indentation();
+    if let Node::ExpressionStatement(stmt) = node {
+      items.extend(gen_semicolon_before_ignored_expr_stmt(stmt, context));
+    }
     let (node_text, node_text_end) = if node_kind == NodeKind::JSXText {
       // keep the leading text, but leave the trailing text to be formatted if on a separate line
       let node_text = node.text_fast(context.program);
       let end_trim = node_text.trim_end_matches(utils::is_jsx_whitespace_char);
       (if node_text[end_trim.len()..].contains('\n') { end_trim } else { node_text }, node_end)
     } else {
-      (node.text_fast(context.program), node_end)
+      let end = get_semicolon_on_later_line(node, context.program)
+        .filter(|(_, semicolon)| is_semicolon_left_out_of_ignored_text(node, semicolon, context))
+        .map_or(node_end, |(previous_token, _)| previous_token.end());
+      (SourceRange::new(node_start, end).text_fast(context.program), end)
     };
+    ignored_text_end = node_text_end;
     let node_items = gen_file_text_as_is(node_text, node_text_end, TrimLineEnds::No, context);
     items.extend(inner_gen(node_items, context));
   } else {
@@ -185,9 +195,16 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   // Get the trailing comments -- This needs to be done based on the parse
   // stack order because certain nodes like binary expressions are flattened
   if node_end != parent_end || context.parent().kind() == NodeKind::Program {
-    // generating an ignored node's text already went past its trailing comments (see `gen_file_text_as_is`)
+    // generating an ignored node's text already went past its trailing comments (see
+    // `gen_file_text_as_is`), which include the ones after its text when that ends before a
+    // semicolon left out of it (see `is_semicolon_left_out_of_ignored_text`)
     let trailing_comments = if has_ignore_comment {
-      node_end.trailing_comments_fast(context.program)
+      let mut comments = CommentsIterator::empty();
+      if ignored_text_end < node_end {
+        comments.extend(ignored_text_end.trailing_comments_fast(context.program));
+      }
+      comments.extend(node_end.trailing_comments_fast(context.program));
+      comments
     } else {
       context.comments.trailing_comments_with_previous(node_end)
     };
@@ -644,6 +661,115 @@ pub(super) fn get_has_ignore_comment<'a>(leading_comments: &CommentsIterator<'a>
 
     iterator
   }
+}
+
+/// Gets if the statement has an ignore comment before a semicolon right before it that starts its
+/// line, which is where `semicolons: asi` puts the comments before a statement (ex.
+/// `foo()\n// dprint-ignore\n;[1,  2].f()`). The semicolon ends the statement before or is an
+/// empty statement, so these comments aren't the statement's leading comments, though they're
+/// before it like those are.
+pub(super) fn has_ignore_comment_before_line_start_semicolon<'a>(node: Node<'a>, program: ProgramInfo<'a>, ignore_comment_text: &str) -> bool {
+  if !is_in_statement_list(node, program) {
+    return false;
+  }
+  let Some(semicolon) = node.previous_token_fast(program).filter(|token| token.kind == TokenKind::Semicolon) else {
+    return false;
+  };
+  let previous_token = semicolon.previous_token_fast(program);
+  if previous_token.is_some_and(|token| token.end_line_fast(program) == semicolon.start_line_fast(program)) {
+    return false;
+  }
+  // like a statement's leading comments, these include one after the code on the line before (ex.
+  // `a() // dprint-ignore\n;[1].f()`)
+  semicolon
+    .start()
+    .leading_comments_fast(program)
+    .any(|comment| ir_helpers::text_has_dprint_ignore(comment.text, ignore_comment_text))
+}
+
+/// Gets if the semicolon on a later line that ends an ignored statement in a list of statements
+/// (see `get_semicolon_on_later_line`) is left out of its text, which `semicolons: asi` does along
+/// with the comments before it when another statement follows, since they go with that statement
+/// like they do for the statements that aren't ignored (ex. the `;` in `a()\n;[1].f()` is generated
+/// with `[1].f()`). It stays in the text when it's an empty body (ex. `while (a)\n  ;`) or before a
+/// block, which would otherwise be the body of a declaration without one (ex.
+/// `function f(): void\n;\n{}`).
+pub(super) fn is_semicolon_left_out_of_ignored_text<'a>(node: Node<'a>, semicolon: &TokenAndSpan, context: &Context<'a>) -> bool {
+  let program = context.program;
+  if context.config.semicolons != Semicolons::Asi || !is_in_statement_list(node, program) || ends_with_empty_stmt(node) {
+    return false;
+  }
+  let next_tokens = semicolon.next_tokens_fast(program);
+  if next_tokens.first().is_none_or(|token| token.kind == TokenKind::RCurly) {
+    return false;
+  }
+  // the empty statements in between aren't generated
+  let next_stmt_token = next_tokens.iter().find(|token| token.kind != TokenKind::Semicolon);
+  return !next_stmt_token.is_some_and(|token| token.kind == TokenKind::LCurly);
+
+  /// Gets if the statement ends with an empty statement, which is its body or the body of the
+  /// statement that ends it (ex. `while (a) ;` or `if (a) b(); else ;`).
+  fn ends_with_empty_stmt(node: Node) -> bool {
+    let body = match node {
+      Node::EmptyStatement(_) => return true,
+      Node::IfStatement(stmt) => stmt.alternate.as_ref().unwrap_or(&stmt.consequent),
+      Node::WhileStatement(stmt) => &stmt.body,
+      Node::ForStatement(stmt) => &stmt.body,
+      Node::ForInStatement(stmt) => &stmt.body,
+      Node::ForOfStatement(stmt) => &stmt.body,
+      Node::LabeledStatement(stmt) => &stmt.body,
+      Node::WithStatement(stmt) => &stmt.body,
+      _ => return false,
+    };
+    ends_with_empty_stmt(body.into_node())
+  }
+}
+
+/// Gets if the statement has an ignore comment before it, including one before the semicolon
+/// starting its line (see `has_ignore_comment_before_line_start_semicolon`).
+pub(super) fn has_stmt_ignore_comment<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
+  get_has_ignore_comment(&node.leading_comments_fast(context.program), node, context)
+    || context.has_ignore_node_comment_text && has_ignore_comment_before_line_start_semicolon(node, context.program, &context.config.ignore_node_comment_text)
+}
+
+/// Generates the semicolon that `semicolons: asi` puts before an ignored expression statement that
+/// would otherwise continue the statement before it, like it does before the ones that aren't
+/// ignored (see `gen_expr_stmt_like`).
+fn gen_semicolon_before_ignored_expr_stmt<'a>(stmt: &'a ExpressionStatement<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
+  if context.config.semicolons.is_true() {
+    return items;
+  }
+  // a body without braces stores this for its statement, so it's taken whether it's used or not
+  let brace_condition_ref = context.take_expr_stmt_single_line_parent_brace_ref();
+  let node = stmt.into_node();
+  // nothing before the body of a do while or labeled statement can continue into it
+  if matches!(node.parent(context.program), Some(Node::DoWhileStatement(_) | Node::LabeledStatement(_))) {
+    return items;
+  }
+  let text = node.text_fast(context.program);
+  if text.starts_with("++") || text.starts_with("--") || !text.chars().next().is_some_and(utils::is_prefix_semi_colon_insertion_char) {
+    return items;
+  }
+  match brace_condition_ref {
+    // a semicolon before a body without braces would be the body (ex. `if (a) ;[1].f()`)
+    Some(brace_condition_ref) => items.push_condition(if_true(
+      "semiColonIfBrace",
+      context.arena.alloc_resolver(move |context| context.resolved_condition(&brace_condition_ref)),
+      sc!(";").into_print_items(context.arena),
+    )),
+    None => items.push_sc(sc!(";")),
+  }
+  items
+}
+
+/// Gets if the node is in a list of statements, rather than being the body of a statement like an
+/// if statement's.
+fn is_in_statement_list<'a>(node: Node<'a>, program: ProgramInfo<'a>) -> bool {
+  matches!(
+    node.parent(program),
+    Some(Node::Program(_) | Node::BlockStatement(_) | Node::FunctionBody(_) | Node::StaticBlock(_) | Node::SwitchCase(_) | Node::TSModuleBlock(_))
+  )
 }
 
 pub(super) fn is_ignore_jsx_expr_container<'a>(node: Node<'a>, context: &Context<'a>) -> bool {
