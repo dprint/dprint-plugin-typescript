@@ -284,6 +284,49 @@ pub(super) fn gen_property_signature<'a>(node: &'a TSPropertySignature<'a>, cont
   items
 }
 
+/// Gets if removing the semicolon after an interface or type literal member would change how the
+/// members parse, which is like `class_prop_needs_semi` is for class properties.
+pub(super) fn type_member_needs_semi<'a>(node: Node<'a>, program: ProgramInfo<'a>) -> bool {
+  // only a property signature without a type can join with what's after it
+  let Node::TSPropertySignature(signature) = node else {
+    return false;
+  };
+  if signature.type_annotation.is_some() {
+    return false;
+  }
+  // the separators after the member are removed, so what's after them is the next member
+  let Some(next_token) = node
+    .next_tokens_fast(program)
+    .iter()
+    .find(|token| !matches!(token.kind, TokenKind::Semicolon | TokenKind::Comma))
+  else {
+    return false;
+  };
+  match next_token.kind {
+    TokenKind::RCurly => false,
+    // `a\n(): void` would be a method and `new\n(): T` a construct signature
+    TokenKind::LParen | TokenKind::LAngle => true,
+    // `get\nx(): string` would be a getter and `static\nx: string` a static property
+    _ => is_modifier_like_signature(signature),
+  }
+}
+
+/// Gets if the signature's key is a word that TypeScript reads as a modifier of the member on the
+/// next line (ex. `get\nx(): string` is a getter), where a line break after the other modifiers
+/// (ex. `readonly`) ends the member instead. A quoted key counts since `quoteProps` can remove the
+/// quotes (ex. `"get"`), while a computed one doesn't (ex. `["get"]`).
+fn is_modifier_like_signature(signature: &TSPropertySignature) -> bool {
+  if signature.optional {
+    return false;
+  }
+  let name = match &signature.key {
+    PropertyKey::StaticIdentifier(ident) => Some(ident.name.as_str()),
+    PropertyKey::StaticStringLiteral(str) => str.value.as_str(),
+    _ => None,
+  };
+  matches!(name, Some("get" | "set" | "static" | "export"))
+}
+
 pub(super) fn gen_quotable_prop<'a>(node: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   match context.config.quote_props {
     QuoteProps::AsNeeded => match node {

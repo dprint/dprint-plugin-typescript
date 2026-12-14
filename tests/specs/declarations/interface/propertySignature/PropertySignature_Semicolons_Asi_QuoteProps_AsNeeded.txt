@@ -1,0 +1,16 @@
+~~ semicolons: asi, quoteProps: asNeeded ~~
+== should keep the semi on a quoted property named like a modifier ==
+interface I {
+    "get";
+    x(): string;
+    "static";
+    y: string;
+}
+
+[expect]
+interface I {
+    get;
+    x(): string
+    static;
+    y: string
+}

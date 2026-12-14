@@ -118,3 +118,15 @@ class Test {
     e: string;
     in: string
 }
+
+== should keep the semi on a property named export ==
+class Test {
+    export;
+    x = 1;
+}
+
+[expect]
+class Test {
+    export;
+    x = 1
+}
