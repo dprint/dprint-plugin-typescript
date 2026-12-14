@@ -35,3 +35,21 @@ const t = <MyComponent someProp={value} />;
 
 [expect]
 const t = <MyComponent someProp={value} />;
+
+== should keep a comment after the attributes on its own line ==
+const t = (
+    <Test
+        prop={5}
+        other={10}
+        // comment
+    />
+);
+
+[expect]
+const t = (
+    <Test
+        prop={5}
+        other={10}
+        // comment
+    />
+);

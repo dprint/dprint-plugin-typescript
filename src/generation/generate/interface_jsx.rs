@@ -979,7 +979,13 @@ pub(super) fn gen_jsx_opening_element<'a>(node: &'a JSXOpeningElement<'a>, conte
     items.extend(gen_node(type_args.into_node(), context));
   }
 
-  if node.attributes.len() == 1 && node.type_arguments.is_none() && is_jsx_attr_with_string(&node.attributes[0]) {
+  // a single string attribute is kept on the line of the name, unless a comment before it ends its
+  // line, which is kept in place by formatting it like more attributes
+  if node.attributes.len() == 1
+    && node.type_arguments.is_none()
+    && is_jsx_attr_with_string(&node.attributes[0])
+    && !has_comment_ending_line_before(node, &node.attributes[0], context)
+  {
     items.push_space();
     items.extend(gen_node((&node.attributes[0]).into_node(), context));
   } else if !node.attributes.is_empty() {
@@ -1016,9 +1022,13 @@ pub(super) fn gen_jsx_opening_element<'a>(node: &'a JSXOpeningElement<'a>, conte
 
   let generated_comments = gen_comments_as_statements(last_node_end.trailing_comments_fast(context.program), None, context);
   if !generated_comments.is_empty() {
-    if node.attributes.is_empty() {
-      items.push_signal(Signal::NewLine);
-    }
+    // the attributes only end with a new line when they're on their own lines and the bracket goes on
+    // the next line (ex. not for `<div a="1"\n  // c\n/>`)
+    items.push_condition(if_false(
+      "newLineIfNotStartOfLine",
+      condition_resolvers::is_start_of_line(),
+      Signal::NewLine.into_print_items(context.arena),
+    ));
     items.extend(with_indent(generated_comments));
     items.push_signal(Signal::NewLine);
   }
@@ -1073,6 +1083,18 @@ pub(super) fn gen_jsx_opening_element<'a>(node: &'a JSXOpeningElement<'a>, conte
       return matches!(value, JSXAttributeValue::StringLiteral(_));
     }
     false
+  }
+
+  /// Gets if a comment before the attribute ends its line, which is a line comment or one on a line
+  /// of its own (ex. `<div\n  /* c */\n  a="1"\n/>`). A block comment on the line of the name or the
+  /// attribute stays there with the attribute on the line of the name.
+  fn has_comment_ending_line_before<'a>(node: &'a JSXOpeningElement<'a>, attr: &'a JSXAttributeItem<'a>, context: &Context<'a>) -> bool {
+    let program = context.program;
+    let name_end_line = node.name.end_line_fast(program);
+    let attr_start_line = attr.start_line_fast(program);
+    attr.leading_comments_fast(program).any(|comment| {
+      comment.kind == CommentKind::Line || (comment.start_line_fast(program) > name_end_line && comment.end_line_fast(program) < attr_start_line)
+    })
   }
 }
 

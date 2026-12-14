@@ -19,3 +19,16 @@ const v = (
         anotherVeryLongAttrib={234234}
     />
 );
+
+== should keep a comment after hanging attributes on its own line ==
+const u = <Test attrib={5} otherAttrib="test" anotherVeryLongAttrib={234234}
+    // comment
+/>;
+
+[expect]
+const u = (
+    <Test attrib={5} otherAttrib="test"
+        anotherVeryLongAttrib={234234}
+        // comment
+    />
+);
