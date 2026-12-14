@@ -173,3 +173,55 @@ foo()
 // dprint-ignore
 ;[1,  2].forEach(f) // comment
 ;
+
+== should keep the semi-colon of an ignored declaration without a body before a block ==
+// dprint-ignore
+function f(): void
+;
+{ g() }
+// dprint-ignore
+declare function h(): void
+;
+{ i() }
+// dprint-ignore
+export function j(): void
+// c
+;
+;
+{ k() }
+namespace N {
+    // dprint-ignore
+    async function l<T>(a: T): Promise<void>
+    ;
+    { m() }
+}
+
+[expect]
+// dprint-ignore
+function f(): void
+;
+{
+    g()
+}
+// dprint-ignore
+declare function h(): void
+;
+{
+    i()
+}
+// dprint-ignore
+export function j(): void
+// c
+;
+
+{
+    k()
+}
+namespace N {
+    // dprint-ignore
+    async function l<T>(a: T): Promise<void>
+    ;
+    {
+        m()
+    }
+}

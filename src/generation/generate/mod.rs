@@ -657,7 +657,7 @@ pub(super) fn get_has_ignore_comment<'a>(leading_comments: &CommentsIterator<'a>
 /// `foo()\n// dprint-ignore\n;[1,  2].f()`). The semicolon ends the statement before or is an
 /// empty statement, so these comments aren't the statement's leading comments, though they're
 /// before it like those are.
-pub(crate) fn has_ignore_comment_before_line_start_semicolon<'a>(node: Node<'a>, program: ProgramInfo<'a>, ignore_comment_text: &str) -> bool {
+pub(super) fn has_ignore_comment_before_line_start_semicolon<'a>(node: Node<'a>, program: ProgramInfo<'a>, ignore_comment_text: &str) -> bool {
   if !is_in_statement_list(node, program) {
     return false;
   }
@@ -678,18 +678,28 @@ pub(crate) fn has_ignore_comment_before_line_start_semicolon<'a>(node: Node<'a>,
 }
 
 /// Gets the semicolon on a later line that ends an ignored statement in a list of statements, which
-/// `semicolons: asi` leaves out of its text along with the comments before it when a statement
-/// follows, since they go with that statement like they do for the statements that aren't ignored
-/// (ex. the `;` in `a()\n;[1].f()` is generated with `[1].f()`). A semicolon that's an empty body
-/// (ex. the `;` in `while (a)\n  ;`) stays in the text.
+/// `semicolons: asi` leaves out of its text along with the comments before it when another
+/// statement follows, since they go with that statement like they do for the statements that
+/// aren't ignored (ex. the `;` in `a()\n;[1].f()` is generated with `[1].f()`). It stays in the text
+/// when it's an empty body (ex. `while (a)\n  ;`) or before a block, which would otherwise be the
+/// body of a declaration without one (ex. `function f(): void\n;\n{}`).
 pub(super) fn get_semicolon_left_out_of_ignored_text<'a>(node: Node<'a>, context: &Context<'a>) -> Option<(&'a TokenAndSpan, &'a TokenAndSpan)> {
   let program = context.program;
   if context.config.semicolons != Semicolons::Asi || !is_in_statement_list(node, program) || ends_with_empty_stmt(node) {
     return None;
   }
   let (previous_token, semicolon) = get_semicolon_on_later_line(node, program)?;
-  let is_last = semicolon.next_token_fast(program).is_none_or(|token| token.kind == TokenKind::RCurly);
-  return (!is_last).then_some((previous_token, semicolon));
+  let mut next_token = semicolon.next_token_fast(program);
+  if next_token.is_none_or(|token| token.kind == TokenKind::RCurly) {
+    return None;
+  }
+  while let Some(token) = next_token.filter(|token| token.kind == TokenKind::Semicolon) {
+    next_token = token.next_token_fast(program);
+  }
+  if next_token.is_some_and(|token| token.kind == TokenKind::LCurly) {
+    return None;
+  }
+  return Some((previous_token, semicolon));
 
   /// Gets if the statement ends with an empty statement, which is its body or the body of the
   /// statement that ends it (ex. `while (a) ;` or `if (a) b(); else ;`).
