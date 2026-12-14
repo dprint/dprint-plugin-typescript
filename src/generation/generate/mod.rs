@@ -679,12 +679,11 @@ pub(super) fn has_ignore_comment_before_line_start_semicolon<'a>(node: Node<'a>,
   if previous_token.is_some_and(|token| token.end_line_fast(program) == semicolon.start_line_fast(program)) {
     return false;
   }
-  // like the leading comments of a statement, these include the ones after the code on the line before
-  let trailing_comments = previous_token.map(|token| token.end().trailing_comments_fast(program));
-  trailing_comments
-    .into_iter()
-    .flatten()
-    .chain(semicolon.start().leading_comments_fast(program))
+  // like a statement's leading comments, these include one after the code on the line before (ex.
+  // `a() // dprint-ignore\n;[1].f()`)
+  semicolon
+    .start()
+    .leading_comments_fast(program)
     .any(|comment| ir_helpers::text_has_dprint_ignore(comment.text, ignore_comment_text))
 }
 
