@@ -303,28 +303,55 @@ pub(super) fn type_member_needs_semi<'a>(node: Node<'a>, program: ProgramInfo<'a
     return false;
   };
   match next_token.kind {
-    TokenKind::RCurly => false,
+    TokenKind::RCurly => return false,
     // `a\n(): void` would be a method and `new\n(): T` a construct signature
-    TokenKind::LParen | TokenKind::LAngle => true,
-    // `get\nx(): string` would be a getter and `static\nx: string` a static property
-    _ => is_modifier_like_signature(signature),
+    TokenKind::LParen | TokenKind::LAngle => return true,
+    _ => {}
+  }
+  match get_modifier_like_key(signature) {
+    // TypeScript can read these as a modifier of the member on the next line (ex. `get\nx(): string`
+    // is a getter, `static\nx: string` a static property, and `const\nenum: string` a const one)
+    Some("get" | "set" | "static" | "export" | "default" | "const") => true,
+    // while a line break after the others ends the member, except before a getter or setter, which
+    // TypeScript then doesn't parse (ex. `readonly\nget x(): string`)
+    Some(_) => matches!(next_token.kind, TokenKind::Get | TokenKind::Set),
+    None => false,
   }
 }
 
-/// Gets if the signature's key is a word that TypeScript reads as a modifier of the member on the
-/// next line (ex. `get\nx(): string` is a getter), where a line break after the other modifiers
-/// (ex. `readonly`) ends the member instead. A quoted key counts since `quoteProps` can remove the
-/// quotes (ex. `"get"`), while a computed one doesn't (ex. `["get"]`).
-fn is_modifier_like_signature(signature: &TSPropertySignature) -> bool {
+/// Gets the signature's key when it's a word that can be a modifier and the signature doesn't have
+/// a `?`. A quoted key counts since `quoteProps` can remove the quotes (ex. `"get"`), while a
+/// computed one doesn't (ex. `["get"]`).
+fn get_modifier_like_key<'a>(signature: &'a TSPropertySignature<'a>) -> Option<&'a str> {
   if signature.optional {
-    return false;
+    return None;
   }
   let name = match &signature.key {
-    PropertyKey::StaticIdentifier(ident) => Some(ident.name.as_str()),
-    PropertyKey::StaticStringLiteral(str) => str.value.as_str(),
-    _ => None,
+    PropertyKey::StaticIdentifier(ident) => ident.name.as_str(),
+    PropertyKey::StaticStringLiteral(str) => str.value.as_str()?,
+    _ => return None,
   };
-  matches!(name, Some("get" | "set" | "static" | "export"))
+  let is_modifier = matches!(
+    name,
+    "get"
+      | "set"
+      | "static"
+      | "export"
+      | "default"
+      | "const"
+      | "readonly"
+      | "public"
+      | "private"
+      | "protected"
+      | "async"
+      | "declare"
+      | "abstract"
+      | "accessor"
+      | "override"
+      | "in"
+      | "out"
+  );
+  is_modifier.then_some(name)
 }
 
 pub(super) fn gen_quotable_prop<'a>(node: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {

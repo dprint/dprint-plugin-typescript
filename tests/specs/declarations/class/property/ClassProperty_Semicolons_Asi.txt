@@ -130,3 +130,15 @@ class Test {
     export;
     x = 1
 }
+
+== should keep the semi on a property named default ==
+class Test {
+    default;
+    function() {}
+}
+
+[expect]
+class Test {
+    default;
+    function() {}
+}

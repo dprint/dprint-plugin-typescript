@@ -122,3 +122,39 @@ interface I {
     protected
     j: string
 }
+
+== should keep the semi on a property named like a modifier that would modify a member it can come before ==
+interface I {
+    default;
+    class: string;
+    const;
+    enum: string;
+}
+
+[expect]
+interface I {
+    default;
+    class: string
+    const;
+    enum: string
+}
+
+== should keep the semi on a property named like a modifier before a getter or setter ==
+interface I {
+    readonly;
+    get x(): string;
+    async;
+    set x(value: string);
+    public;
+    get: string;
+}
+
+[expect]
+interface I {
+    readonly;
+    get x(): string
+    async;
+    set x(value: string)
+    public;
+    get: string
+}
