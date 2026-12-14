@@ -1,0 +1,17 @@
+== should keep the comment after an ignored last statement ==
+a();
+// dprint-ignore
+const  x  =  1; // c
+
+[expect]
+a();
+// dprint-ignore
+const  x  =  1; // c
+
+== should keep the block comment after an ignored last statement without a semi-colon ==
+// dprint-ignore
+foo  () /* c */
+
+[expect]
+// dprint-ignore
+foo  () /* c */

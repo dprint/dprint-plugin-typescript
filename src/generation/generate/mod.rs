@@ -185,7 +185,12 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   // Get the trailing comments -- This needs to be done based on the parse
   // stack order because certain nodes like binary expressions are flattened
   if node_end != parent_end || context.parent().kind() == NodeKind::Program {
-    let trailing_comments = context.comments.trailing_comments_with_previous(node_end);
+    // generating an ignored node's text already went past its trailing comments (see `gen_file_text_as_is`)
+    let trailing_comments = if has_ignore_comment {
+      node_end.trailing_comments_fast(context.program)
+    } else {
+      context.comments.trailing_comments_with_previous(node_end)
+    };
     if !trailing_comments.is_empty() {
       items.extend(gen_comments_as_trailing(&node_range, trailing_comments, context));
     }
