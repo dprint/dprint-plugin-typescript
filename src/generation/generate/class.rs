@@ -312,7 +312,10 @@ fn is_modifier_like_prop<'a>(node: &GenClassPropCommon<'a>, program: ProgramInfo
         | TokenKind::Override
         | TokenKind::Public
         | TokenKind::Private
-        | TokenKind::Protected,
+        | TokenKind::Protected
+        // TypeScript reads `export\nx = 1` and `default\nfunction() {}` as one member (oxc doesn't)
+        | TokenKind::Export
+        | TokenKind::Default,
       ..
     }]
   )

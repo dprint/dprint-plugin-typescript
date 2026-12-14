@@ -284,6 +284,76 @@ pub(super) fn gen_property_signature<'a>(node: &'a TSPropertySignature<'a>, cont
   items
 }
 
+/// Gets if removing the semicolon after an interface or type literal member would change how the
+/// members parse, which is like `class_prop_needs_semi` is for class properties.
+pub(super) fn type_member_needs_semi<'a>(node: Node<'a>, program: ProgramInfo<'a>) -> bool {
+  // only a property signature without a type can join with what's after it
+  let Node::TSPropertySignature(signature) = node else {
+    return false;
+  };
+  if signature.type_annotation.is_some() {
+    return false;
+  }
+  // the separators after the member are removed, so what's after them is the next member
+  let Some(next_token) = node
+    .next_tokens_fast(program)
+    .iter()
+    .find(|token| !matches!(token.kind, TokenKind::Semicolon | TokenKind::Comma))
+  else {
+    return false;
+  };
+  match next_token.kind {
+    TokenKind::RCurly => return false,
+    // `a\n(): void` would be a method and `new\n(): T` a construct signature
+    TokenKind::LParen | TokenKind::LAngle => return true,
+    _ => {}
+  }
+  match get_modifier_like_key(signature) {
+    // TypeScript can read these as a modifier of the member on the next line (ex. `get\nx(): string`
+    // is a getter, `static\nx: string` a static property, and `const\nenum: string` a const one)
+    Some("get" | "set" | "static" | "export" | "default" | "const") => true,
+    // while a line break after the others ends the member, except before a getter or setter, which
+    // TypeScript then doesn't parse (ex. `readonly\nget x(): string`)
+    Some(_) => matches!(next_token.kind, TokenKind::Get | TokenKind::Set),
+    None => false,
+  }
+}
+
+/// Gets the signature's key when it's a word that can be a modifier and the signature doesn't have
+/// a `?`. A quoted key counts since `quoteProps` can remove the quotes (ex. `"get"`), while a
+/// computed one doesn't (ex. `["get"]`).
+fn get_modifier_like_key<'a>(signature: &'a TSPropertySignature<'a>) -> Option<&'a str> {
+  if signature.optional {
+    return None;
+  }
+  let name = match &signature.key {
+    PropertyKey::StaticIdentifier(ident) => ident.name.as_str(),
+    PropertyKey::StaticStringLiteral(str) => str.value.as_str()?,
+    _ => return None,
+  };
+  let is_modifier = matches!(
+    name,
+    "get"
+      | "set"
+      | "static"
+      | "export"
+      | "default"
+      | "const"
+      | "readonly"
+      | "public"
+      | "private"
+      | "protected"
+      | "async"
+      | "declare"
+      | "abstract"
+      | "accessor"
+      | "override"
+      | "in"
+      | "out"
+  );
+  is_modifier.then_some(name)
+}
+
 pub(super) fn gen_quotable_prop<'a>(node: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   match context.config.quote_props {
     QuoteProps::AsNeeded => match node {

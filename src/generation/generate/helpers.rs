@@ -1119,7 +1119,9 @@ where
             if opts.separator.is_none() || is_ignore_jsx_expr_container(node, context) && next_node.map(|n| n.kind() == NodeKind::JSXText).unwrap_or(false) {
               gen_node(node, context)
             } else {
-              let generated_separator = get_generated_separator(context.arena, &opts.separator, i == children_len - 1, &condition_resolvers::true_resolver());
+              let needed_separator = opts.separator.with_needed_semicolon(node, context.program);
+              let separator = needed_separator.as_ref().unwrap_or(&opts.separator);
+              let generated_separator = get_generated_separator(context.arena, separator, i == children_len - 1, &condition_resolvers::true_resolver());
               gen_node_with_separator(node, generated_separator, context)
             }
           },
@@ -1487,6 +1489,26 @@ impl Separator {
   pub fn is_none(&self) -> bool {
     self.single_line.is_none() && self.multi_line.is_none()
   }
+
+  /// Gets the separator to use after the node instead when it's a member whose semicolon
+  /// `semicolons: asi` would remove, but that changes how the members parse (see
+  /// `type_member_needs_semi`).
+  pub fn with_needed_semicolon<'a>(&self, node: Node<'a>, program: ProgramInfo<'a>) -> Option<Separator> {
+    let is_asi = |value: &Option<SeparatorValue>| *value == Some(SeparatorValue::Semicolon(Semicolons::Asi));
+    if (!is_asi(&self.single_line) && !is_asi(&self.multi_line)) || !type_member_needs_semi(node, program) {
+      return None;
+    }
+    let keep_semicolon = |value: &Option<SeparatorValue>| match value {
+      Some(SeparatorValue::Semicolon(Semicolons::Asi)) => Some(SeparatorValue::Semicolon(Semicolons::Always)),
+      Some(SeparatorValue::Semicolon(semicolons)) => Some(SeparatorValue::Semicolon(*semicolons)),
+      Some(SeparatorValue::Comma(trailing_commas)) => Some(SeparatorValue::Comma(*trailing_commas)),
+      None => None,
+    };
+    Some(Separator {
+      single_line: keep_semicolon(&self.single_line),
+      multi_line: keep_semicolon(&self.multi_line),
+    })
+  }
 }
 
 impl From<Semicolons> for Separator {
@@ -1683,7 +1705,16 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
             panic!("Unsupported scenario.")
           }
         } else {
-          let generated_separator = get_generated_separator(context.arena, &separator, node_index == nodes_count - 1, &is_multi_line_or_hanging);
+          let needed_separator = match value {
+            NodeOrSeparator::Node(node) => separator.with_needed_semicolon(node, context.program),
+            NodeOrSeparator::Separator(_) => None,
+          };
+          let generated_separator = get_generated_separator(
+            context.arena,
+            needed_separator.as_ref().unwrap_or(&separator),
+            node_index == nodes_count - 1,
+            &is_multi_line_or_hanging,
+          );
           match value {
             NodeOrSeparator::Node(value) => {
               let previous_allow_blank_lines = std::mem::replace(&mut context.allow_blank_lines_in_list, blank_lines != ListBlankLines::Remove);

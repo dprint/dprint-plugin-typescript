@@ -8,3 +8,153 @@ type T = {
 type T = {
     p1: string
 }
+
+== should keep the semi on a property that would join the member after it ==
+interface I {
+    get;
+    x(): string;
+    set;
+    y(value: string);
+    static;
+    z: number;
+    a;
+    (): void;
+    b?;
+    <T>(): T;
+    new;
+    (): I;
+    ["c"];
+    (): void;
+    "get";
+    w(): string;
+    d;
+    [key: string]: any;
+    e: string;
+    (): void;
+    get;
+}
+type T = {
+    get;
+    x(): string;
+    a;
+    (): void;
+    f;
+    g: string;
+};
+
+[expect]
+interface I {
+    get;
+    x(): string
+    set;
+    y(value: string)
+    static;
+    z: number
+    a;
+    (): void
+    b?;
+    <T>(): T
+    new;
+    (): I
+    ["c"];
+    (): void
+    "get";
+    w(): string
+    d
+    [key: string]: any
+    e: string
+    (): void
+    get
+}
+type T = {
+    get;
+    x(): string
+    a;
+    (): void
+    f
+    g: string
+}
+
+== should only keep the semi on a property named like a modifier that modifies the next member ==
+interface I {
+    export;
+    a: string;
+    async;
+    b(): void;
+    accessor;
+    c: string;
+    declare;
+    d: string;
+    readonly;
+    e: string;
+    abstract;
+    f: string;
+    override;
+    g: string;
+    public;
+    h: string;
+    private;
+    i: string;
+    protected;
+    j: string;
+}
+
+[expect]
+interface I {
+    export;
+    a: string
+    async
+    b(): void
+    accessor
+    c: string
+    declare
+    d: string
+    readonly
+    e: string
+    abstract
+    f: string
+    override
+    g: string
+    public
+    h: string
+    private
+    i: string
+    protected
+    j: string
+}
+
+== should keep the semi on a property named like a modifier that would modify a member it can come before ==
+interface I {
+    default;
+    class: string;
+    const;
+    enum: string;
+}
+
+[expect]
+interface I {
+    default;
+    class: string
+    const;
+    enum: string
+}
+
+== should keep the semi on a property named like a modifier before a getter or setter ==
+interface I {
+    readonly;
+    get x(): string;
+    async;
+    set x(value: string);
+    public;
+    get: string;
+}
+
+[expect]
+interface I {
+    readonly;
+    get x(): string
+    async;
+    set x(value: string)
+    public;
+    get: string
+}
