@@ -1289,9 +1289,12 @@ pub(super) fn gen_expr_stmt_like<'a>(expr: Node<'a>, is_do_while_body: bool, con
   }
 
   fn gen_for_prefix_semi_colon_insertion<'a>(expr: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+    // always clear this, and before generating the expression, which would otherwise give it to the
+    // first expression statement in it that needs a semi-colon (ex. `[1].f()` in
+    // `if (a) <any>b(() => { [1].f() })`) instead of this one
+    let brace_condition_ref = context.take_expr_stmt_single_line_parent_brace_ref();
     let generated_node = gen_inner(expr, context);
     let generated_node = generated_node.into_rc_path();
-    let brace_condition_ref = context.take_expr_stmt_single_line_parent_brace_ref(); // always clear this
     return if should_add_semi_colon(&generated_node).unwrap_or(false) {
       let mut items = PrintItems::new(context.arena);
       if let Some(brace_condition_ref) = brace_condition_ref {

@@ -1,0 +1,36 @@
+~~ semicolons: asi, useBraces: maintain ~~
+== should not insert a semi-colon at the start of a body without braces because of a statement in it ==
+if (a)
+    <any> b(() => {
+        [1].forEach(f);
+    });
+for (;;)
+    [2].forEach(() => {
+        [3].forEach(f);
+    });
+
+[expect]
+if (a)
+    <any> b(() => {
+        ;[1].forEach(f)
+    })
+for (;;)
+    [2].forEach(() => {
+        ;[3].forEach(f)
+    })
+
+== should not insert a semi-colon at the start of a jsx body without braces because of a statement in it ==
+while (a)
+    <div>
+        {() => {
+            [1].forEach(f);
+        }}
+    </div>;
+
+[expect]
+while (a)
+    <div>
+        {() => {
+            ;[1].forEach(f)
+        }}
+    </div>

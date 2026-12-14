@@ -50,3 +50,27 @@ let x = 0
 
 [expect]
 ;-5
+
+== should insert semi-colons at the start of lines beginning with a type assertion ==
+foo();
+<any>window;
+
+[expect]
+foo()
+;<any> window
+
+== should insert semi-colons at the start of lines beginning with a jsx element or fragment ==
+foo();
+<div />;
+<>
+    <span />
+</>;
+if (a) <div />;
+
+[expect]
+foo()
+;<div />
+;<>
+    <span />
+</>
+if (a) <div />
