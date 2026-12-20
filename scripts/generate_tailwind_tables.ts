@@ -81,6 +81,8 @@ const valueKinds: [string, string][] = [
 ];
 /** Arbitrary values for checking if a root that's not for lengths or colors accepts them. */
 const arbitraryValues = ["[initial]", "[1]", "['a']", "[url(a)]", "[1s]", "[1deg]", "[1/1]", "[a]", "[1fr]"];
+/** Classes that Tailwind sorts but that aren't in its class list, which would make them unknown otherwise. */
+const unlistedClassNames = ["backdrop-filter-none", "filter-none", "max-w-screen", "order-none"];
 /** The customizations of the project that sort_tests_project.txt is for, which the Rust test has too. */
 const projectPrefix = "tw";
 const projectCss = `
@@ -299,8 +301,7 @@ function getTablesText() {
 function getUtilities() {
   const staticNames = new Set<string>(design.utilities.keys("static"));
   const functionalRoots = new Set<string>(design.utilities.keys("functional"));
-  const classNames: string[] = design.getClassList()
-    .map(([name]: [string]) => name)
+  const classNames: string[] = [...design.getClassList().map(([name]: [string]) => name), ...unlistedClassNames]
     .filter((name: string) => isValid(name));
   const classNamesByRoot = new Map<string, string[]>();
   const exact = new Set<string>();

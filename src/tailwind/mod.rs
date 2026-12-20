@@ -1164,6 +1164,14 @@ mod test {
   }
 
   #[test]
+  fn sorts_classes_missing_from_tailwinds_class_list() {
+    assert_sorts(
+      "transition backdrop-filter-none p-4 hover:order-none filter-none max-w-screen flex order-none",
+      "order-none flex max-w-screen p-4 filter-none backdrop-filter-none transition hover:order-none",
+    );
+  }
+
+  #[test]
   fn moves_ellipsis_to_the_end() {
     assert_sorts("... sm:p-0 p-0", "p-0 sm:p-0 ...");
     assert_sorts("… sm:p-0 p-0", "p-0 sm:p-0 …");
