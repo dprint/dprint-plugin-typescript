@@ -686,6 +686,13 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
     return false;
   }
 
+  // keep for `("use strict");` because the string would be a directive without them
+  if let Some(Node::ExpressionStatement(stmt)) = node.into_node().parent(context.program)
+    && is_string_expr_stmt_in_directive_position(stmt, context)
+  {
+    return false;
+  }
+
   // keep for `for (var a = (b in c);;) {}` because an `in` there starts a for in statement
   if is_in_operator_in_for_init(node, context) {
     return false;

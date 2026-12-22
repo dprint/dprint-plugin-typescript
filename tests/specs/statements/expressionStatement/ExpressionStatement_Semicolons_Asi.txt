@@ -4,3 +4,11 @@ testing.this();
 
 [expect]
 testing.this()
+
+== should add parens to a string after an empty statement so it doesn't become a directive ==
+; "use strict"
+a
+
+[expect]
+;("use strict")
+a

@@ -1271,6 +1271,28 @@ pub(super) fn gen_expr_stmt<'a>(stmt: &'a ExpressionStatement<'a>, context: &mut
   gen_expr_stmt_like((&stmt.expression).into_node(), is_do_while_body, context)
 }
 
+/// Gets if the statement is a string (ex. `; "use strict";` or `("use strict");`) that
+/// would be a directive without parens, which is when only empty statements, which
+/// aren't kept, come before it in a file or function body.
+pub(super) fn is_string_expr_stmt_in_directive_position<'a>(stmt: &'a ExpressionStatement<'a>, context: &Context<'a>) -> bool {
+  let mut expr = &stmt.expression;
+  while let Expression::ParenthesizedExpression(paren_expr) = expr {
+    expr = &paren_expr.expression;
+  }
+  if !matches!(expr, Expression::StringLiteral(_)) {
+    return false;
+  }
+  let stmts = match stmt.into_node().parent(context.program) {
+    Some(Node::Program(program)) => &program.body,
+    Some(Node::FunctionBody(body)) => &body.statements,
+    _ => return false,
+  };
+  stmts
+    .iter()
+    .take_while(|other| other.start() < stmt.start())
+    .all(|other| matches!(other, Statement::EmptyStatement(_)))
+}
+
 /// Generates the expression of an expression statement or directive followed by its semi-colon.
 pub(super) fn gen_expr_stmt_like<'a>(expr: Node<'a>, is_do_while_body: bool, context: &mut Context<'a>) -> PrintItems<'a> {
   if context.config.semicolons.is_true() || is_do_while_body {
@@ -1281,7 +1303,16 @@ pub(super) fn gen_expr_stmt_like<'a>(expr: Node<'a>, is_do_while_body: bool, con
 
   fn gen_inner<'a>(expr: Node<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
     let mut items = PrintItems::new(context.arena);
+    // keep `; "use strict";` from becoming a directive once the empty statement is removed
+    let add_parens = matches!(expr, Node::StringLiteral(_))
+      && matches!(expr.parent(context.program), Some(Node::ExpressionStatement(stmt)) if is_string_expr_stmt_in_directive_position(stmt, context));
+    if add_parens {
+      items.push_sc(sc!("("));
+    }
     items.extend(gen_node(expr, context));
+    if add_parens {
+      items.push_sc(sc!(")"));
+    }
     if context.config.semicolons.is_true() {
       items.push_sc(sc!(";"));
     }
