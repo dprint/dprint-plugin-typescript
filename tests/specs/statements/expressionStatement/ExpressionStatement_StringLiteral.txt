@@ -1,0 +1,78 @@
+== should add parens to a string after an empty statement so it doesn't become a directive ==
+; "use strict";
+a;
+
+function f() {
+    ; 'use strict';
+    return this;
+}
+
+const g = () => {
+    ;;"a"; "b";
+};
+
+[expect]
+("use strict");
+a;
+
+function f() {
+    ("use strict");
+    return this;
+}
+
+const g = () => {
+    ("a");
+    "b";
+};
+
+== should keep the parens of a string that would become a directive ==
+("use strict");
+(("a"));
+"b";
+
+function f() {
+    "use strict";
+    ("a");
+    return this;
+}
+
+[expect]
+("use strict");
+"a";
+"b";
+
+function f() {
+    "use strict";
+    ("a");
+    return this;
+}
+
+== should not add parens to a string that can't become a directive ==
+a;
+; "b";
+("c");
+
+{
+    ; "d";
+}
+
+class C {
+    static {
+        ; "e";
+    }
+}
+
+[expect]
+a;
+"b";
+"c";
+
+{
+    "d";
+}
+
+class C {
+    static {
+        "e";
+    }
+}
