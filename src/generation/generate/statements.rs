@@ -1395,9 +1395,25 @@ pub(super) fn gen_for_stmt<'a>(node: &'a ForStatement<'a>, context: &mut Context
   } else {
     Signal::PossibleNewLine
   };
+  let init_start_isol = IsStartOfLine::new("forInitStart");
+  let separator_after_semicolons = separator_after_semicolons.into_print_items(context.arena);
+  let separator_after_semicolons = if context.config.for_statement_prefer_single_line {
+    separator_after_semicolons
+  } else {
+    // when the clauses are moved to the line after the open paren, each goes on its
+    // own line, which is where they would be when formatting again
+    if_true_or(
+      "newLineIfInitOnOwnLine",
+      context.arena.alloc_resolver(move |context| context.resolved_is_start_of_line(init_start_isol)),
+      Signal::NewLine.into_print_items(context.arena),
+      separator_after_semicolons,
+    )
+    .into_print_items(context.arena)
+  };
   // the comments in an empty clause have no node to be generated with (ex. `for (let i = 5; 0 <= --i; /* empty */) {}`)
   let generated_init = ir_helpers::new_line_group({
     let mut items = PrintItems::new(context.arena);
+    items.push_info(init_start_isol);
     match &node.init {
       Some(init) => items.extend(gen_node(init.into_node(), context)),
       None => items.extend(gen_empty_clause_comments(first_semi_colon, context)),
@@ -1452,7 +1468,7 @@ pub(super) fn gen_for_stmt<'a>(node: &'a ForStatement<'a>, context: &mut Context
           force_use_new_lines,
           max_blank_lines: 0,
           indent_width: context.config.indent_width,
-          single_line_options: ir_helpers::SingleLineOptions::separated_same_line(separator_after_semicolons.into_print_items(context.arena)),
+          single_line_options: ir_helpers::SingleLineOptions::separated_same_line(separator_after_semicolons),
           multi_line_options: ir_helpers::MultiLineOptions::same_line_no_indent(),
           force_possible_newline_at_start: false,
         },
