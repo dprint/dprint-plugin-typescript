@@ -71,6 +71,42 @@ export class Test
 {
 }
 
+== should keep the extends beside the header when its type arguments don't fit on the next line ==
+export class Test extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> {
+}
+
+export class Test2 extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> implements Other2 {
+}
+
+[expect]
+export class Test extends Other<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> {
+}
+
+export class Test2 extends Other<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> implements Other2 {
+}
+
+== should print the extends and its type arguments on the next lines when it doesn't fit beside the header ==
+export class TestTestTestTestTestTestTest extends OtherOtherOther<TestingThisOut, WithVeryLong, TypeList> {
+}
+
+[expect]
+export class TestTestTestTestTestTestTest
+    extends OtherOtherOther<
+        TestingThisOut,
+        WithVeryLong,
+        TypeList
+    >
+{
+}
+
 == should print an implements clause ==
 export class Test implements Other {
 }
