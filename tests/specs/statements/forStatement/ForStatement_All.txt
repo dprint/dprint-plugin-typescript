@@ -27,6 +27,18 @@ for (
     b;
 }
 
+== should put each clause on its own line when they only fit on the line after the open paren ==
+for (let i = 0; i < value.length; i += 2) {
+}
+
+[expect]
+for (
+    let i = 0;
+    i < value.length;
+    i += 2
+) {
+}
+
 == should handle multiple sequence expressions going over the line width ==
 for (var i = 0; i < 50000000000000, i < 10000000000000; ittttttttttttttttttttttttttttttt++, i++) {
 }
