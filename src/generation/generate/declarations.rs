@@ -717,6 +717,7 @@ pub(super) fn gen_external_module_decl<'a>(node: &'a TSExternalModuleDeclaration
       declare: node.declare,
       keyword: Some(sc!("module ")),
       id: ModuleOrNamespaceDeclId::Node((&node.id).into_node()),
+      attributes: node.attributes.as_deref(),
       body: node.body.as_deref().map(ModuleOrNamespaceBody::ModuleBlock),
     },
     context,
@@ -737,6 +738,7 @@ pub(super) fn gen_namespace_decl<'a>(node: &'a TSNamespaceDeclaration<'a>, conte
         TSNamespaceDeclarationKind::Module => sc!("module "),
       }),
       id: ModuleOrNamespaceDeclId::Node((&node.id).into_node()),
+      attributes: None,
       body: Some(ModuleOrNamespaceBody::from_namespace_body(&node.body)),
     },
     context,
@@ -750,6 +752,7 @@ pub(super) fn gen_global_decl<'a>(node: &'a TSGlobalDeclaration<'a>, context: &m
       declare: node.declare,
       keyword: None,
       id: ModuleOrNamespaceDeclId::Global(SourceRange::from_span(node.global_span)),
+      attributes: None,
       body: Some(ModuleOrNamespaceBody::ModuleBlock(&node.body)),
     },
     context,
@@ -761,6 +764,8 @@ pub(super) struct ModuleOrNamespaceDecl<'a> {
   /// The `module` or `namespace` keyword, which `global` doesn't have.
   pub keyword: Option<&'static StringContainer<'static>>,
   pub id: ModuleOrNamespaceDeclId<'a>,
+  /// The attributes of an ambient module (ex. `with { type: "json" }` in `declare module "a" with { type: "json" } {}`).
+  pub attributes: Option<&'a WithClause<'a>>,
   pub body: Option<ModuleOrNamespaceBody<'a>>,
 }
 
@@ -810,6 +815,9 @@ pub(super) fn gen_module_or_namespace_decl<'a>(node: ModuleOrNamespaceDecl<'a>, 
       },
       context,
     )),
+  }
+  if let Some(attributes) = node.attributes {
+    items.extend(gen_with_clause_with_keyword(attributes, context));
   }
   items.extend(gen_body(node.body, start_header_lsil, context));
 

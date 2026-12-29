@@ -2010,7 +2010,10 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
         let elements = node
           .elements
           .iter()
-          .map(|x| x.as_ref().map(|elem| elem.into_node()))
+          .map(|elem| match elem {
+            ArrayPatternElement::Elision(_) => None,
+            elem => Some(elem.into_node()),
+          })
           .chain(node.rest.as_ref().map(|r| Some(r.into_node())))
           .collect_in(context.arena.bump());
         let values = get_array_like_values(node.into_node(), elements, context);
@@ -2021,7 +2024,10 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
         let elements = node
           .elements
           .iter()
-          .map(|x| x.as_ref().map(|elem| elem.into_node()))
+          .map(|elem| match elem {
+            ArrayAssignmentTargetElement::Elision(_) => None,
+            elem => Some(elem.into_node()),
+          })
           .chain(node.rest.as_ref().map(|r| Some(r.into_node())))
           .collect_in(context.arena.bump());
         let values = get_array_like_values(node.into_node(), elements, context);
@@ -2600,6 +2606,7 @@ pub(super) fn get_ends_with_object_like_node<'a>(last_member: Node<'a>, parent_c
   };
   match last_member {
     Node::ObjectProperty(node) => finder.visit_object_property(node),
+    Node::ObjectMethodProperty(node) => finder.visit_object_method_property(node),
     Node::SpreadElement(node) => finder.visit_spread_element(node),
     Node::BindingProperty(node) => finder.visit_binding_property(node),
     Node::BindingRestElement(node) => finder.visit_binding_rest_element(node),

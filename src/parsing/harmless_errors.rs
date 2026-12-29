@@ -59,7 +59,6 @@ const HARMLESS_ERRORS: &[(&str, &str)] = &[
     "`for await` loops are only allowed within async functions and at the top levels of modules",
   ),
   ("yield_expression", "A 'yield' expression is only allowed in a generator body."),
-  ("class_declaration", "Invalid class declaration"),
   (
     "required_element_cannot_follow_optional_element",
     "A required element cannot follow an optional element.",
@@ -69,7 +68,14 @@ const HARMLESS_ERRORS: &[(&str, &str)] = &[
     "A type-only import can specify a default import or named bindings, but not both.",
   ),
   ("assignment_is_not_simple", "Invalid left-hand side in assignment"),
-  ("decorator_optional", "Expression must be enclosed in parentheses to be used as a decorator."),
+  (
+    "decorator_expression_not_parenthesized",
+    "Expression must be enclosed in parentheses to be used as a decorator.",
+  ),
+  (
+    "decorator_arguments_outside_parentheses",
+    "Decorator arguments must be moved inside parentheses: use '@(decorator(args))' instead of '@(decorator)(args)'",
+  ),
   ("for_loop_async_of", "The left-hand side of a `for...of` statement may not be `async`"),
   (
     "for_loop_let_reserved_word",
@@ -234,9 +240,19 @@ const HARMLESS_ERRORS: &[(&str, &str)] = &[
     "abstract_property_cannot_have_initializer",
     "Property '*' cannot have an initializer because it is marked abstract.",
   ),
+  ("modifier_with_private_identifier", "'*' modifier cannot be used with a private identifier."),
   (
-    "abstract_with_private_identifier",
-    "'abstract' modifier cannot be used with a private identifier.",
+    "class_implements",
+    "A class can only implement an identifier/qualified-name with optional type arguments.",
+  ),
+  ("escaped_jsx_identifier", "Unicode escape sequence cannot appear here."),
+  (
+    "invalid_ts_import_attribute_key",
+    "'resolution-mode' is not a valid key for an import attributes type.",
+  ),
+  (
+    "parameter_initializer_in_signature",
+    "A parameter initializer is only allowed in a function or constructor implementation.",
   ),
   (
     "required_parameter_after_optional_parameter",
@@ -476,6 +492,14 @@ mod test {
     "ts_import_type_options_expected_with",
     "ts_import_type_options_invalid_key",
     "ts_import_type_options_no_spread",
+    // fatal since oxc 0.165
+    "class_declaration",
+    // the `readonly` modifier isn't in the ast
+    "import_attribute_cannot_be_readonly",
+    // a template literal value is replaced with an empty string
+    "ts_import_attribute_value_must_be_string_literal",
+    // the modifiers of a getter or setter signature aren't in the ast
+    "ts_property_or_signature_expected",
   ];
 
   /// Code with each of the harmless errors: the name of the error, the file name, and the code.
@@ -543,8 +567,6 @@ mod test {
     ("await_expression", "file.js", "function f() { await using a = b; }"),
     ("for_await_statement", "file.js", "function f() { for await (const a of b) {} }"),
     ("yield_expression", "file.js", "function f() { yield a; }"),
-    ("class_declaration", "file.js", "if (a) class B {}"),
-    ("class_declaration", "file.js", "for (;;) class A { b() {} }"),
     ("required_element_cannot_follow_optional_element", "file.ts", "type A = [a?, b];"),
     ("type_only_import_default_and_named", "file.ts", "import type a, { b } from \"c\";"),
     ("type_only_import_default_and_named", "file.ts", "import type a, * as b from \"c\";"),
@@ -552,9 +574,11 @@ mod test {
     ("assignment_is_not_simple", "file.js", "({ a } *= b);"),
     ("assignment_is_not_simple", "file.js", "[a] &&= b;"),
     ("assignment_is_not_simple", "file.js", "({ a: b, ...c } ||= d);"),
-    ("decorator_optional", "file.ts", "@a?.b class C {}"),
-    ("decorator_optional", "file.ts", "@a?.() class C {}"),
-    ("decorator_optional", "file.ts", "@a?.[b]() class C {}"),
+    ("decorator_expression_not_parenthesized", "file.ts", "@a?.b class C {}"),
+    ("decorator_expression_not_parenthesized", "file.ts", "@a?.() class C {}"),
+    ("decorator_expression_not_parenthesized", "file.ts", "@a?.[b]() class C {}"),
+    ("decorator_arguments_outside_parentheses", "file.js", "@(a)(b) class C {}"),
+    ("decorator_expression_not_parenthesized", "file.js", "@a().b class C {}"),
     ("for_loop_async_of", "file.js", "for (async of a) {}"),
     ("for_loop_let_reserved_word", "file.js", "for (let.a of b) {}"),
     ("new_dynamic_import", "file.js", "new import(\"a\");"),
@@ -754,9 +778,22 @@ mod test {
       "abstract class A { abstract a = 1; abstract accessor b = 2; }",
     ),
     (
-      "abstract_with_private_identifier",
+      "modifier_with_private_identifier",
       "file.ts",
-      "abstract class A { abstract #a; abstract #b(); }",
+      "abstract class A { abstract #a; abstract #b(); declare #c; }",
+    ),
+    ("class_implements", "file.ts", "class A implements this, true {}"),
+    ("escaped_jsx_identifier", "file.jsx", "<\\u0061b />;"),
+    (
+      "invalid_ts_import_attribute_key",
+      "file.ts",
+      "declare module \"a\" with { \"resolution-mode\": \"import\" } {}",
+    ),
+    ("parameter_initializer_in_signature", "file.ts", "function f(a = 1): void;"),
+    (
+      "parameter_initializer_in_signature",
+      "file.ts",
+      "interface A { m(a = 1): void; new (b = 2): A; }",
     ),
     ("required_parameter_after_optional_parameter", "file.ts", "function f(a?, b) {}"),
     ("required_parameter_after_optional_parameter", "file.ts", "(a?, b) => c;"),

@@ -1,17 +1,11 @@
-== should keep readonly on a getter or setter ==
+== should format readonly as a decorator or the name of a getter ==
 class A {
-    readonly   get x() { return 1; }
-    static   readonly   set x(v) {}
-    @readonly get y() { return 1; }
-    get readonly() { return 1; }
+    @readonly   get y() { return 1; }
+    get   readonly() { return 1; }
 }
 
 [expect]
 class A {
-    readonly get x() {
-        return 1;
-    }
-    static readonly set x(v) {}
     @readonly get y() {
         return 1;
     }

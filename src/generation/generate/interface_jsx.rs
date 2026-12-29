@@ -456,6 +456,7 @@ pub(super) fn use_consistent_quotes_for_members<'a>(mut members: impl Iterator<I
     Node::TSMethodSignature(signature) => signature.kind != TSMethodSignatureKind::Method && check_expr(&signature.key),
     // object members
     Node::ObjectProperty(prop) => !prop.shorthand && check_prop_name(&prop.key),
+    Node::ObjectMethodProperty(method) => check_prop_name(&method.key),
     _ => false,
   })
 }

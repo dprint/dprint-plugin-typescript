@@ -211,7 +211,10 @@ class A {
 }
 
 [expect]
-The 'default' modifier cannot be used on a class member at line 2
+'default' modifier cannot appear on class elements of this kind. at file:///file.ts:2:5
+
+      default x;
+      ~~~~~~~
 
 == should error for const on a constructor (skip-format-twice) ==
 class A {
@@ -220,3 +223,31 @@ class A {
 
 [expect]
 The 'const' modifier cannot be used on a class member at line 2
+
+== should error for readonly on a getter or setter (skip-format-twice) ==
+class A {
+    readonly get x() { return 1; }
+    static readonly set x(v) {}
+}
+
+[expect]
+'readonly' modifier can only appear on a property declaration or index signature. at file:///file.ts:2:5
+
+      readonly get x() { return 1; }
+      ~~~~~~~~
+
+'readonly' modifier can only appear on a property declaration or index signature. at file:///file.ts:3:12
+
+      static readonly set x(v) {}
+             ~~~~~~~~
+
+== should error for readonly on a getter or setter signature (skip-format-twice) ==
+interface A {
+    readonly get x(): number;
+}
+
+[expect]
+Property or signature expected. at file:///file.ts:2:5
+
+      readonly get x(): number;
+      ~~~~~~~~

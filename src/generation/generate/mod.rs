@@ -287,6 +287,7 @@ pub(super) fn gen_node_with_inner_gen<'a>(
       Node::ImportExpression(node) => gen_import_expr(node, context),
       Node::ConditionalExpression(node) => gen_conditional_expr(node, context),
       Node::ObjectProperty(node) => gen_object_property(node, context),
+      Node::ObjectMethodProperty(node) => gen_object_method_property(node, context),
       Node::StaticMemberExpression(_) | Node::ComputedMemberExpression(_) | Node::PrivateFieldExpression(_) => gen_member_expr(node, context),
       Node::ImportMeta(_) | Node::NewTarget(_) => gen_meta_prop_expr(node, context),
       Node::NewExpression(node) => gen_new_expr(node, context),

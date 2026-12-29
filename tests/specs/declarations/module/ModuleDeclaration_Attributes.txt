@@ -1,0 +1,15 @@
+== should format the attributes of an ambient module ==
+declare module   "a"   with   {   type :  "json"   }   {
+    export const a: number;
+}
+
+[expect]
+declare module "a" with { type: "json" } {
+    export const a: number;
+}
+
+== should format the attributes of an ambient module without a body ==
+declare module "a"  with { type: "json";  "b": "c" }
+
+[expect]
+declare module "a" with { type: "json", "b": "c" };
