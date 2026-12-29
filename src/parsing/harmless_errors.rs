@@ -492,7 +492,7 @@ mod test {
     "ts_import_type_options_expected_with",
     "ts_import_type_options_invalid_key",
     "ts_import_type_options_no_spread",
-    // fatal since oxc 0.165
+    // fatal
     "class_declaration",
     // the `readonly` modifier isn't in the ast
     "import_attribute_cannot_be_readonly",

@@ -2355,8 +2355,11 @@ pub(super) fn has_any_node_trailing_comment_on_different_line<'a>(nodes: &[impl 
     let next_node_pos = nodes.get(i + 1).map(|n| n.start());
     if check_pos_has_trailing_comments(node_end, next_node_pos, context) {
       return true;
-    } else if let Some(comma) = context.token_finder.get_next_token_if_comma(&node_end)
-      && check_pos_has_trailing_comments(comma.end(), next_node_pos, context)
+    } else if let Some(separator) = context.token_finder.get_next_token_if_comma(&node_end).or_else(|| {
+      matches!(context.current_node, Node::WithClause(_))
+        .then(|| context.token_finder.get_next_token_if_semicolon(&node_end))
+        .flatten()
+    }) && check_pos_has_trailing_comments(separator.end(), next_node_pos, context)
     {
       return true;
     }

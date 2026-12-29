@@ -2109,6 +2109,8 @@ pub(super) fn gen_node_with_separator<'a>(value: Node<'a>, generated_separator: 
   fn get_comma_token<'a>(element: Node<'a>, context: &mut Context<'a>) -> Option<&'a TokenAndSpan> {
     match context.token_finder.get_next_token_if_comma(&element) {
       Some(comma) => Some(comma),
+      // ambient module attributes can be separated by semicolons outside their span
+      None if matches!(element, Node::ImportAttribute(_)) => context.token_finder.get_next_token_if_semicolon(&element),
       None if matches!(context.current_node, Node::ArrayAssignmentTarget(_) | Node::ObjectAssignmentTarget(_)) => {
         get_token_after_target_parens(element, context.program).filter(|token| token.kind == TokenKind::Comma)
       }
@@ -2606,7 +2608,6 @@ pub(super) fn get_ends_with_object_like_node<'a>(last_member: Node<'a>, parent_c
   };
   match last_member {
     Node::ObjectProperty(node) => finder.visit_object_property(node),
-    Node::ObjectMethodProperty(node) => finder.visit_object_method_property(node),
     Node::SpreadElement(node) => finder.visit_spread_element(node),
     Node::BindingProperty(node) => finder.visit_binding_property(node),
     Node::BindingRestElement(node) => finder.visit_binding_rest_element(node),

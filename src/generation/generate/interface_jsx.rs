@@ -157,7 +157,6 @@ pub(super) fn gen_method_signature<'a>(node: &'a TSMethodSignature<'a>, context:
       },
       computed: node.key.is_computed(),
       optional: node.optional,
-      is_readonly: is_readonly_accessor_signature(node, context),
       key: (&node.key).into_node(),
       parameters_range: node.get_parameters_range(context),
       type_params: node.type_parameters.as_ref().map(|p| p.into_node()),
@@ -166,16 +165,6 @@ pub(super) fn gen_method_signature<'a>(node: &'a TSMethodSignature<'a>, context:
     },
     context,
   )
-}
-
-/// Gets if a getter or setter signature has a `readonly` modifier, which isn't allowed,
-/// but oxc doesn't have an error for it or store it in the ast.
-fn is_readonly_accessor_signature<'a>(node: &'a TSMethodSignature<'a>, context: &Context<'a>) -> bool {
-  if !matches!(node.kind, TSMethodSignatureKind::Get | TSMethodSignatureKind::Set) {
-    return false;
-  }
-  let modifiers_range = SourceRange::new(node.start(), node.key.start());
-  modifiers_range.tokens_fast(context.program).iter().any(|t| t.kind == TokenKind::Readonly)
 }
 
 pub(super) enum MethodSignatureLikeKind {
@@ -189,7 +178,6 @@ pub(super) struct MethodSignatureLike<'a> {
   method_kind: MethodSignatureLikeKind,
   computed: bool,
   optional: bool,
-  is_readonly: bool,
   key: Node<'a>,
   type_params: Option<Node<'a>>,
   parameters_range: Option<SourceRange>,
@@ -202,9 +190,6 @@ pub(super) fn gen_method_signature_like<'a>(node: MethodSignatureLike<'a>, conte
   let start_lsil = LineStartIndentLevel::new("startMethodSignature");
   items.push_info(start_lsil);
 
-  if node.is_readonly {
-    items.push_sc(sc!("readonly "));
-  }
   match node.method_kind {
     MethodSignatureLikeKind::Getter => items.push_sc(sc!("get ")),
     MethodSignatureLikeKind::Setter => items.push_sc(sc!("set ")),

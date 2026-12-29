@@ -674,7 +674,6 @@ pub(super) fn gen_method_prop<'a>(node: &'a ObjectMethodProperty<'a>, context: &
       is_async: function.r#async,
       is_abstract: false,
       is_override: false,
-      is_readonly: false,
       kind: ClassOrObjectMethodKind::Method,
       is_generator: function.generator,
       is_optional: false,
@@ -701,7 +700,6 @@ pub(super) struct ClassOrObjectMethod<'a> {
   pub(super) is_generator: bool,
   pub(super) is_optional: bool,
   pub(super) is_override: bool,
-  pub(super) is_readonly: bool,
   pub(super) key: Node<'a>,
   /// Whether the key is computed (ex. `[a]() {}`), which needs brackets around it.
   pub(super) computed: bool,
@@ -716,27 +714,6 @@ pub(super) enum ClassOrObjectMethodKind {
   Setter,
   Method,
   Constructor,
-}
-
-impl From<MethodDefinitionKind> for ClassOrObjectMethodKind {
-  fn from(kind: MethodDefinitionKind) -> ClassOrObjectMethodKind {
-    match kind {
-      MethodDefinitionKind::Get => ClassOrObjectMethodKind::Getter,
-      MethodDefinitionKind::Set => ClassOrObjectMethodKind::Setter,
-      MethodDefinitionKind::Method => ClassOrObjectMethodKind::Method,
-      MethodDefinitionKind::Constructor => ClassOrObjectMethodKind::Constructor,
-    }
-  }
-}
-
-impl From<ObjectMethodKind> for ClassOrObjectMethodKind {
-  fn from(kind: ObjectMethodKind) -> ClassOrObjectMethodKind {
-    match kind {
-      ObjectMethodKind::Get => ClassOrObjectMethodKind::Getter,
-      ObjectMethodKind::Set => ClassOrObjectMethodKind::Setter,
-      ObjectMethodKind::Method => ClassOrObjectMethodKind::Method,
-    }
-  }
 }
 
 pub(super) fn gen_class_or_object_method<'a>(node: ClassOrObjectMethod<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
@@ -761,9 +738,6 @@ pub(super) fn gen_class_or_object_method<'a>(node: ClassOrObjectMethod<'a>, cont
   }
   if node.is_override {
     items.push_sc(sc!("override "));
-  }
-  if node.is_readonly {
-    items.push_sc(sc!("readonly "));
   }
   if node.is_async {
     items.push_sc(sc!("async "));

@@ -501,7 +501,6 @@ pub(super) fn gen_getter_prop<'a>(node: &'a ObjectMethodProperty<'a>, context: &
       is_generator: false,
       is_optional: false,
       is_override: false,
-      is_readonly: false,
       key: (&node.key).into_node(),
       computed: node.key.is_computed(),
       type_params: function.type_parameters.as_ref().map(|x| x.into_node()),
@@ -726,7 +725,6 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
       | NodeKind::JSXExpressionContainer
       | NodeKind::UpdateExpression
       | NodeKind::ObjectProperty
-      | NodeKind::ObjectMethodProperty
   ) || is_in_computed_key(parent, node.range())
   {
     return true;
@@ -888,7 +886,6 @@ pub(super) fn gen_setter_prop<'a>(node: &'a ObjectMethodProperty<'a>, context: &
       is_generator: false,
       is_optional: false,
       is_override: false,
-      is_readonly: false,
       key: (&node.key).into_node(),
       computed: node.key.is_computed(),
       type_params: function.type_parameters.as_ref().map(|x| x.into_node()),

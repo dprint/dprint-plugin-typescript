@@ -13,3 +13,34 @@ declare module "a"  with { type: "json";  "b": "c" }
 
 [expect]
 declare module "a" with { type: "json", "b": "c" };
+
+== should keep comments around semicolon separators in ambient module attributes ==
+declare module "a" with { type: "json"; /* c */ }
+declare module "b" with { type: "json"; // c
+}
+declare module "c" with {
+    type: "json"; // c1
+    "b": "c";
+}
+declare module "d" with {
+    type: "json"
+    // c1
+    ; // c2
+    "b": "c";
+}
+
+[expect]
+declare module "a" with { type: "json" /* c */ };
+declare module "b" with {
+    type: "json", // c
+};
+declare module "c" with {
+    type: "json", // c1
+    "b": "c",
+};
+declare module "d" with {
+    type: "json",
+    // c1
+    // c2
+    "b": "c",
+};
