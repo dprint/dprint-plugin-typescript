@@ -10,3 +10,11 @@ call(
     a, b,
     c, d
 );
+
+== should not add a trailing comma when a single arrow function argument goes on the next line ==
+const value = items.map(item => [item.first, item.second, item.third]);
+
+[expect]
+const value = items.map(
+    item => [item.first, item.second, item.third]
+);
