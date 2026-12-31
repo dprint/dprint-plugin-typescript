@@ -26,3 +26,25 @@ class Test<
     TestingThisOut = TestingThisOut,
 > {
 }
+
+== should keep extends on next line when hanging type arguments start on the same line as angle bracket ==
+export class Test extends Other<A, VeryLongTypeArgument> {
+}
+
+[expect]
+export class Test
+    extends Other<A,
+        VeryLongTypeArgument>
+{
+}
+
+== should keep extends beside header when first hanging type argument breaks onto its own line ==
+export class Test extends Other<VeryLongFirstTypeArgumentName, B> {
+}
+
+[expect]
+export class Test extends Other<
+    VeryLongFirstTypeArgumentName,
+    B
+> {
+}

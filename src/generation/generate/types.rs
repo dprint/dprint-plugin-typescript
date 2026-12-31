@@ -868,7 +868,21 @@ pub(super) fn gen_type_parameters<'a>(node: TypeParamNode<'a>, context: &mut Con
     PreferHanging::Always => true,
   };
 
+  let class_extends_lns = match context.class_extends_type_args_lns {
+    Some((start, open_ln, first_arg_ln)) if start == node.start() => {
+      context.class_extends_type_args_lns = None;
+      Some((open_ln, first_arg_ln))
+    }
+    _ => None,
+  };
+
   items.push_sc(sc!("<"));
+  if let Some((open_ln, first_arg_ln)) = class_extends_lns {
+    items.push_info(open_ln);
+    if let Some(first_param) = params.first() {
+      context.node_start_ln = Some((first_param.range(), first_arg_ln));
+    }
+  }
   items.extend(gen_separated_values(
     GenSeparatedValuesParams {
       nodes: params.into_iter().map(NodeOrSeparator::Node).collect_in(context.arena.bump()),
@@ -884,6 +898,9 @@ pub(super) fn gen_type_parameters<'a>(node: TypeParamNode<'a>, context: &mut Con
     },
     context,
   ));
+  if class_extends_lns.is_some() {
+    debug_assert!(context.node_start_ln.is_none());
+  }
   items.push_sc(sc!(">"));
 
   return items;

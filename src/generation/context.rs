@@ -105,6 +105,10 @@ pub struct Context<'a> {
   /// The start of an assignment target within a destructuring assignment whose parens are
   /// being generated (ex. `a.b` in `[(a.b)] = c`).
   pub destructuring_target_in_parens_start: Option<SourcePos>,
+  /// The start of a class's `extends` type arguments and the line numbers for its `<` and first argument.
+  pub class_extends_type_args_lns: Option<(SourcePos, LineNumber, LineNumber)>,
+  /// The range of a node and the line number to put at the start of its tokens (after leading comments).
+  pub node_start_ln: Option<(SourceRange, LineNumber)>,
   pub program_state: ProgramState,
   pub resolved_import_groups: Option<&'a crate::generation::imports::resolved::ResolvedGroups>,
   /// The state for generating the statements of large lists a chunk at a time, when streaming.
@@ -175,6 +179,8 @@ impl<'a> Context<'a> {
       nested_bin_expr_extra_indent: None,
       prefer_single_line_value_start: None,
       destructuring_target_in_parens_start: None,
+      class_extends_type_args_lns: None,
+      node_start_ln: None,
       program_state: ProgramState {
         handled_comments: HandledComments::new(program),
         diagnostics: Vec::new(),
@@ -230,6 +236,8 @@ impl<'a> Context<'a> {
       nested_bin_expr_extra_indent: None,
       prefer_single_line_value_start: self.prefer_single_line_value_start,
       destructuring_target_in_parens_start: self.destructuring_target_in_parens_start,
+      class_extends_type_args_lns: None,
+      node_start_ln: None,
       streamed_list: Some(list),
     }
   }
