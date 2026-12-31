@@ -14,3 +14,13 @@ for (
 ) {
     a;
 }
+
+== should keep clauses on one line when they fit on the line after the open paren ==
+for (let i = 0; i < value.length; i += 2) {
+}
+
+[expect]
+for (
+    let i = 0; i < value.length; i += 2
+) {
+}

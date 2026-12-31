@@ -1412,29 +1412,66 @@ pub(super) fn gen_for_stmt<'a>(node: &'a ForStatement<'a>, context: &mut Context
   items.extend(gen_node_in_parens(
     |context| {
       let arena = context.arena;
-      ir_helpers::gen_separated_values(
-        move |_| {
-          let mut generated_nodes = BumpVec::with_capacity_in(3, arena.bump());
-          generated_nodes.push(ir_helpers::GeneratedValue::from_items(generated_init));
-          if let Some(generated_test) = generated_test {
-            generated_nodes.push(ir_helpers::GeneratedValue::from_items(generated_test));
-          }
-          if let Some(generated_update) = generated_update {
-            generated_nodes.push(ir_helpers::GeneratedValue::from_items(generated_update));
-          }
-          generated_nodes
-        },
-        ir_helpers::GenSeparatedValuesOptions {
-          prefer_hanging: context.config.for_statement_prefer_hanging,
-          force_use_new_lines,
-          max_blank_lines: 0,
-          indent_width: context.config.indent_width,
-          single_line_options: ir_helpers::SingleLineOptions::separated_same_line(separator_after_semicolons.into_print_items(context.arena)),
-          multi_line_options: ir_helpers::MultiLineOptions::same_line_no_indent(),
-          force_possible_newline_at_start: false,
-        },
-      )
-      .items
+      let gen_clauses = |generated_init, generated_test, generated_update| {
+        ir_helpers::gen_separated_values(
+          move |_| {
+            let mut generated_nodes = BumpVec::with_capacity_in(3, arena.bump());
+            generated_nodes.push(ir_helpers::GeneratedValue::from_items(generated_init));
+            if let Some(generated_test) = generated_test {
+              generated_nodes.push(ir_helpers::GeneratedValue::from_items(generated_test));
+            }
+            if let Some(generated_update) = generated_update {
+              generated_nodes.push(ir_helpers::GeneratedValue::from_items(generated_update));
+            }
+            generated_nodes
+          },
+          ir_helpers::GenSeparatedValuesOptions {
+            prefer_hanging: context.config.for_statement_prefer_hanging,
+            force_use_new_lines,
+            max_blank_lines: 0,
+            indent_width: context.config.indent_width,
+            single_line_options: ir_helpers::SingleLineOptions::separated_same_line(separator_after_semicolons.into_print_items(arena)),
+            multi_line_options: ir_helpers::MultiLineOptions::same_line_no_indent(),
+            force_possible_newline_at_start: false,
+          },
+        )
+        .items
+      };
+      if !force_use_new_lines
+        && !context.config.for_statement_prefer_single_line
+        && !context.config.for_statement_prefer_hanging
+        && (generated_test.is_some() || generated_update.is_some())
+      {
+        let generated_init = generated_init.into_rc_path();
+        let generated_test = generated_test.map(PrintItems::into_rc_path);
+        let generated_update = generated_update.map(PrintItems::into_rc_path);
+        // when the clauses are moved to the line after the open paren, each goes on its
+        // own line, which is where they would be when formatting again
+        let mut multi_line_items = PrintItems::new(arena);
+        multi_line_items.extend(generated_init.into_print_items(arena));
+        if let Some(generated_test) = generated_test {
+          multi_line_items.push_signal(Signal::NewLine);
+          multi_line_items.extend(generated_test.into_print_items(arena));
+        }
+        if let Some(generated_update) = generated_update {
+          multi_line_items.push_signal(Signal::NewLine);
+          multi_line_items.extend(generated_update.into_print_items(arena));
+        }
+        let single_line_items = gen_clauses(
+          generated_init.into_print_items(arena),
+          generated_test.map(|items| items.into_print_items(arena)),
+          generated_update.map(|items| items.into_print_items(arena)),
+        );
+        if_true_or(
+          "forClausesOnOwnLinesIfStartOfLine",
+          condition_resolvers::is_start_of_line(),
+          multi_line_items,
+          single_line_items,
+        )
+        .into_print_items(arena)
+      } else {
+        gen_clauses(generated_init, generated_test, generated_update)
+      }
     },
     GenNodeInParensOptions {
       inner_range,

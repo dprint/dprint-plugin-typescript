@@ -18,3 +18,15 @@ for (
     i++
 ) {
 }
+
+== should put each clause on its own line when they only fit on the line after the open paren ==
+for (let i = 0;i < values.length;i += 2) {
+}
+
+[expect]
+for (
+    let i = 0;
+    i < values.length;
+    i += 2
+) {
+}

@@ -1,8 +1,20 @@
-~~ forStatement.spaceAround: true ~~
+~~ forStatement.spaceAround: true, lineWidth: 40 ~~
 == should format with space around the loop initializers ==
 for (let i = 0; i < arr.length; i++) {
 }
 
 [expect]
 for ( let i = 0; i < arr.length; i++ ) {
+}
+
+== should put each clause on its own line when they only fit on the line after the open paren ==
+for (let i = 0; i < value.length; i += 2) {
+}
+
+[expect]
+for (
+    let i = 0;
+    i < value.length;
+    i += 2
+) {
 }
