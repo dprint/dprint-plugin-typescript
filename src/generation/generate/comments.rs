@@ -572,10 +572,11 @@ pub(super) fn get_trailing_comments_same_line<'a>(
 
   // block comments after a comma on the same line as the next token are not considered a trailing comment of this node
   // ex. `a, /* 1 */ b`, the comment belongs to `b` and not `a`
-  let comma_end = if node.text_fast(context.program) == "," {
+  let node_text = node.text_fast(context.program);
+  let comma_end = if node_text == "," || node_text == ";" && matches!(context.current_node, Node::WithClause(_)) {
     Some(node.end())
   } else {
-    context.token_finder.get_next_token_if_comma(&node.range()).map(|t| t.end())
+    get_next_separator_token(&node.range(), context).map(|t| t.end())
   };
   if let Some(comma_end) = comma_end {
     // there's no value after a trailing comma for the comments after it to belong to, so they stay
@@ -629,7 +630,7 @@ pub(super) fn get_trailing_comments_before_comma<'a>(
   if node.text_fast(program) == "," {
     return None;
   }
-  let comma_token = context.token_finder.get_next_token_if_comma(&node.range())?;
+  let comma_token = get_next_separator_token(&node.range(), context)?;
   let comments = comments
     .filter(|c| c.start() < comma_token.start())
     .collect_in::<BumpVec<_>>(context.arena.bump());
@@ -740,4 +741,14 @@ pub(super) fn has_only_same_line_block_comments(node: &JSXEmptyExpression, conte
     previous_end_line = Some(comment.end_line_fast(context.program));
   }
   true
+}
+
+/// Gets the comma following the range, or the semicolon following an ambient module's
+/// import attribute (whose span doesn't include its separator).
+fn get_next_separator_token<'a>(range: &SourceRange, context: &Context<'a>) -> Option<&'a TokenAndSpan> {
+  context.token_finder.get_next_token_if_comma(range).or_else(|| {
+    matches!(context.current_node, Node::ImportAttribute(_))
+      .then(|| context.token_finder.get_next_token_if_semicolon(range))
+      .flatten()
+  })
 }

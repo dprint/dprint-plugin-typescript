@@ -191,7 +191,7 @@ pub(super) fn find_class_names_sort_options<'a>(node: Node<'a>, context: &Contex
       Node::ComputedMemberExpression(_) => return None,
       // only a key value property is one of these, not a method, getter, setter or computed key
       Node::ObjectProperty(prop) => {
-        if prop.method || prop.kind != PropertyKind::Init || (prop.key.is_computed() && child.start() < prop.value.start()) {
+        if prop.key.is_computed() && child.start() < prop.value.start() {
           return None;
         }
       }
@@ -477,7 +477,10 @@ pub(super) fn gen_array_pat<'a>(node: &'a ArrayPattern<'a>, context: &mut Contex
       nodes: node
         .elements
         .iter()
-        .map(|x| x.as_ref().map(|elem| elem.into_node()))
+        .map(|elem| match elem {
+          ArrayPatternElement::Elision(_) => None,
+          elem => Some(elem.into_node()),
+        })
         .chain(node.rest.iter().map(|rest| Some(rest.into_node())))
         .collect_in(context.arena.bump()),
       prefer_hanging: context.config.array_pattern_prefer_hanging,
@@ -570,7 +573,10 @@ pub(super) fn gen_array_assignment_target<'a>(node: &'a ArrayAssignmentTarget<'a
       nodes: node
         .elements
         .iter()
-        .map(|x| x.as_ref().map(|elem| elem.into_node()))
+        .map(|elem| match elem {
+          ArrayAssignmentTargetElement::Elision(_) => None,
+          elem => Some(elem.into_node()),
+        })
         .chain(node.rest.iter().map(|rest| Some(rest.into_node())))
         .collect_in(context.arena.bump()),
       prefer_hanging: context.config.array_pattern_prefer_hanging,
@@ -656,11 +662,8 @@ pub(super) fn gen_pat_prop_key<'a>(key: Node<'a>, computed: bool, context: &mut 
 /* properties */
 
 /// Generates a method of an object literal (ex. `a() {}`).
-pub(super) fn gen_method_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let Expression::FunctionExpression(function) = &node.value else {
-    unreachable!("expected the value of a method property to be a function");
-  };
-  let function: &'a Function<'a> = function;
+pub(super) fn gen_method_prop<'a>(node: &'a ObjectMethodProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let function: &'a Function<'a> = &node.value;
   gen_class_or_object_method(
     ClassOrObjectMethod {
       node: node.into_node(),
@@ -671,7 +674,6 @@ pub(super) fn gen_method_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Co
       is_async: function.r#async,
       is_abstract: false,
       is_override: false,
-      is_readonly: false,
       kind: ClassOrObjectMethodKind::Method,
       is_generator: function.generator,
       is_optional: false,
@@ -698,7 +700,6 @@ pub(super) struct ClassOrObjectMethod<'a> {
   pub(super) is_generator: bool,
   pub(super) is_optional: bool,
   pub(super) is_override: bool,
-  pub(super) is_readonly: bool,
   pub(super) key: Node<'a>,
   /// Whether the key is computed (ex. `[a]() {}`), which needs brackets around it.
   pub(super) computed: bool,
@@ -713,27 +714,6 @@ pub(super) enum ClassOrObjectMethodKind {
   Setter,
   Method,
   Constructor,
-}
-
-impl From<MethodDefinitionKind> for ClassOrObjectMethodKind {
-  fn from(kind: MethodDefinitionKind) -> ClassOrObjectMethodKind {
-    match kind {
-      MethodDefinitionKind::Get => ClassOrObjectMethodKind::Getter,
-      MethodDefinitionKind::Set => ClassOrObjectMethodKind::Setter,
-      MethodDefinitionKind::Method => ClassOrObjectMethodKind::Method,
-      MethodDefinitionKind::Constructor => ClassOrObjectMethodKind::Constructor,
-    }
-  }
-}
-
-impl From<PropertyKind> for ClassOrObjectMethodKind {
-  fn from(kind: PropertyKind) -> ClassOrObjectMethodKind {
-    match kind {
-      PropertyKind::Get => ClassOrObjectMethodKind::Getter,
-      PropertyKind::Set => ClassOrObjectMethodKind::Setter,
-      PropertyKind::Init => ClassOrObjectMethodKind::Method,
-    }
-  }
 }
 
 pub(super) fn gen_class_or_object_method<'a>(node: ClassOrObjectMethod<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
@@ -758,9 +738,6 @@ pub(super) fn gen_class_or_object_method<'a>(node: ClassOrObjectMethod<'a>, cont
   }
   if node.is_override {
     items.push_sc(sc!("override "));
-  }
-  if node.is_readonly {
-    items.push_sc(sc!("readonly "));
   }
   if node.is_async {
     items.push_sc(sc!("async "));
@@ -1027,10 +1004,10 @@ fn get_function_body_owner<'a>(node: &'a FunctionBody<'a>, program: ProgramInfo<
           MethodDefinitionKind::Get => FunctionBodyOwner::GetAccessor,
           MethodDefinitionKind::Set => FunctionBodyOwner::SetAccessor,
         },
-        Some(Node::ObjectProperty(prop)) if prop.method || prop.kind != PropertyKind::Init => match prop.kind {
-          PropertyKind::Init => FunctionBodyOwner::Method,
-          PropertyKind::Get => FunctionBodyOwner::GetAccessor,
-          PropertyKind::Set => FunctionBodyOwner::SetAccessor,
+        Some(Node::ObjectMethodProperty(prop)) => match prop.kind {
+          ObjectMethodKind::Method => FunctionBodyOwner::Method,
+          ObjectMethodKind::Get => FunctionBodyOwner::GetAccessor,
+          ObjectMethodKind::Set => FunctionBodyOwner::SetAccessor,
         },
         _ => match function.r#type {
           FunctionType::FunctionDeclaration | FunctionType::TSDeclareFunction => {

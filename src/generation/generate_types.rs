@@ -49,10 +49,15 @@ where
 
   /// Gets the end line with possible trailing multi-line block comment end.
   fn end_line_with_comments(&self, context: &mut Context) -> usize {
-    // start searching from after the trailing comma if it exists
+    // start searching from after the trailing comma (or semicolon on an ambient module attribute) if it exists
     let search_end = context
       .token_finder
       .get_next_token_if_comma(self)
+      .or_else(|| {
+        matches!(context.current_node, Node::WithClause(_))
+          .then(|| context.token_finder.get_next_token_if_semicolon(self))
+          .flatten()
+      })
       .map(|x| x.end())
       .unwrap_or_else(|| self.end());
     get_end_line_with_trailing_comments(search_end, context.program)

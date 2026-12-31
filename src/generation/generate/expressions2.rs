@@ -467,26 +467,27 @@ pub(super) fn should_add_parens_around_expr<'a>(node: Node<'a>, context: &Contex
   false
 }
 
-/// Generates a property of an object literal (ex. `a: 1`, `a`, `a() {}`, `get a() {}`, or `set a(v) {}`).
+/// Generates a property of an object literal (ex. `a: 1` or `a`).
 pub(super) fn gen_object_property<'a>(node: &'a ObjectProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  match node.kind {
-    PropertyKind::Get => gen_getter_prop(node, context),
-    PropertyKind::Set => gen_setter_prop(node, context),
-    PropertyKind::Init => {
-      if node.method {
-        gen_method_prop(node, context)
-      } else if node.shorthand {
-        // the key and value are the same identifier
-        gen_node((&node.value).into_node(), context)
-      } else {
-        gen_key_value_prop(node, context)
-      }
-    }
+  if node.shorthand {
+    // the key and value are the same identifier
+    gen_node((&node.value).into_node(), context)
+  } else {
+    gen_key_value_prop(node, context)
   }
 }
 
-pub(super) fn gen_getter_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let function = get_object_property_function(node);
+/// Generates a method of an object literal (ex. `a() {}`, `get a() {}`, or `set a(v) {}`).
+pub(super) fn gen_object_method_property<'a>(node: &'a ObjectMethodProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  match node.kind {
+    ObjectMethodKind::Get => gen_getter_prop(node, context),
+    ObjectMethodKind::Set => gen_setter_prop(node, context),
+    ObjectMethodKind::Method => gen_method_prop(node, context),
+  }
+}
+
+pub(super) fn gen_getter_prop<'a>(node: &'a ObjectMethodProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let function: &'a Function<'a> = &node.value;
   gen_class_or_object_method(
     ClassOrObjectMethod {
       node: node.into_node(),
@@ -500,7 +501,6 @@ pub(super) fn gen_getter_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Co
       is_generator: false,
       is_optional: false,
       is_override: false,
-      is_readonly: false,
       key: (&node.key).into_node(),
       computed: node.key.is_computed(),
       type_params: function.type_parameters.as_ref().map(|x| x.into_node()),
@@ -525,14 +525,6 @@ pub(super) fn gen_object_property_key<'a>(node: &'a ObjectProperty<'a>, context:
     gen_computed_prop_name((&node.key).into_node(), context)
   } else {
     gen_quotable_prop((&node.key).into_node(), context)
-  }
-}
-
-/// Gets the function of an object literal's method, getter, or setter.
-pub(super) fn get_object_property_function<'a>(node: &'a ObjectProperty<'a>) -> &'a Function<'a> {
-  match &node.value {
-    Expression::FunctionExpression(function) => function,
-    _ => unreachable!("expected the value of a method, getter, or setter to be a function"),
   }
 }
 
@@ -834,6 +826,7 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
   fn is_in_computed_key(node: Node, range: SourceRange) -> bool {
     let (computed, key_range) = match node {
       Node::ObjectProperty(prop) => (prop.key.is_computed(), prop.key.range()),
+      Node::ObjectMethodProperty(prop) => (prop.key.is_computed(), prop.key.range()),
       Node::BindingProperty(prop) => (prop.key.is_computed(), prop.key.range()),
       Node::AssignmentTargetPropertyProperty(prop) => (prop.name.is_computed(), prop.name.range()),
       Node::MethodDefinition(method) => (method.key.is_computed(), method.key.range()),
@@ -878,8 +871,8 @@ pub(super) fn gen_sequence_expr<'a>(node: &'a SequenceExpression<'a>, context: &
   )
 }
 
-pub(super) fn gen_setter_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let function = get_object_property_function(node);
+pub(super) fn gen_setter_prop<'a>(node: &'a ObjectMethodProperty<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let function: &'a Function<'a> = &node.value;
   gen_class_or_object_method(
     ClassOrObjectMethod {
       node: node.into_node(),
@@ -893,7 +886,6 @@ pub(super) fn gen_setter_prop<'a>(node: &'a ObjectProperty<'a>, context: &mut Co
       is_generator: false,
       is_optional: false,
       is_override: false,
-      is_readonly: false,
       key: (&node.key).into_node(),
       computed: node.key.is_computed(),
       type_params: function.type_parameters.as_ref().map(|x| x.into_node()),

@@ -51,6 +51,10 @@ impl<'a> TokenFinder<'a> {
     self.get_next_token_if(node, |token| token.kind == TokenKind::Comma)
   }
 
+  pub fn get_next_token_if_semicolon(&self, node: &impl SourceRanged) -> Option<&'a TokenAndSpan> {
+    self.get_next_token_if(node, |token| token.kind == TokenKind::Semicolon)
+  }
+
   pub fn get_next_token_if_close_bracket(&self, node: &impl SourceRanged) -> Option<&'a TokenAndSpan> {
     self.get_next_token_if(node, |token| token.kind == TokenKind::RBrack)
   }

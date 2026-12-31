@@ -2010,7 +2010,10 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
         let elements = node
           .elements
           .iter()
-          .map(|x| x.as_ref().map(|elem| elem.into_node()))
+          .map(|elem| match elem {
+            ArrayPatternElement::Elision(_) => None,
+            elem => Some(elem.into_node()),
+          })
           .chain(node.rest.as_ref().map(|r| Some(r.into_node())))
           .collect_in(context.arena.bump());
         let values = get_array_like_values(node.into_node(), elements, context);
@@ -2021,7 +2024,10 @@ pub(super) fn gen_separated_values_with_result<'a>(opts: GenSeparatedValuesParam
         let elements = node
           .elements
           .iter()
-          .map(|x| x.as_ref().map(|elem| elem.into_node()))
+          .map(|elem| match elem {
+            ArrayAssignmentTargetElement::Elision(_) => None,
+            elem => Some(elem.into_node()),
+          })
           .chain(node.rest.as_ref().map(|r| Some(r.into_node())))
           .collect_in(context.arena.bump());
         let values = get_array_like_values(node.into_node(), elements, context);
@@ -2103,6 +2109,8 @@ pub(super) fn gen_node_with_separator<'a>(value: Node<'a>, generated_separator: 
   fn get_comma_token<'a>(element: Node<'a>, context: &mut Context<'a>) -> Option<&'a TokenAndSpan> {
     match context.token_finder.get_next_token_if_comma(&element) {
       Some(comma) => Some(comma),
+      // ambient module attributes can be separated by semicolons outside their span
+      None if matches!(element, Node::ImportAttribute(_)) => context.token_finder.get_next_token_if_semicolon(&element),
       None if matches!(context.current_node, Node::ArrayAssignmentTarget(_) | Node::ObjectAssignmentTarget(_)) => {
         get_token_after_target_parens(element, context.program).filter(|token| token.kind == TokenKind::Comma)
       }

@@ -199,6 +199,25 @@ impl SourceRanged for ObjectProperty<'_> {
   }
 }
 
+impl<'a> IntoNode<'a> for &'a ObjectMethodProperty<'a> {
+  #[inline]
+  fn into_node(self) -> AstKind<'a> {
+    AstKind::ObjectMethodProperty(self)
+  }
+}
+
+impl SourceRanged for ObjectMethodProperty<'_> {
+  #[inline]
+  fn start(&self) -> SourcePos {
+    SourcePos::new(GetSpan::span(self).start)
+  }
+
+  #[inline]
+  fn end(&self) -> SourcePos {
+    SourcePos::new(GetSpan::span(self).end)
+  }
+}
+
 impl<'a> IntoNode<'a> for &'a TemplateLiteral<'a> {
   #[inline]
   fn into_node(self) -> AstKind<'a> {
@@ -3721,6 +3740,37 @@ impl SourceRanged for Argument<'_> {
   }
 }
 
+impl<'a> IntoNode<'a> for &'a ArrayAssignmentTargetElement<'a> {
+  fn into_node(self) -> AstKind<'a> {
+    match self {
+      ArrayAssignmentTargetElement::Elision(it) => it.into_node(),
+      ArrayAssignmentTargetElement::AssignmentTargetWithDefault(it) => it.into_node(),
+      ArrayAssignmentTargetElement::AssignmentTargetIdentifier(it) => it.into_node(),
+      ArrayAssignmentTargetElement::TSAsExpression(it) => it.into_node(),
+      ArrayAssignmentTargetElement::TSSatisfiesExpression(it) => it.into_node(),
+      ArrayAssignmentTargetElement::TSNonNullExpression(it) => it.into_node(),
+      ArrayAssignmentTargetElement::TSTypeAssertion(it) => it.into_node(),
+      ArrayAssignmentTargetElement::ComputedMemberExpression(it) => it.into_node(),
+      ArrayAssignmentTargetElement::StaticMemberExpression(it) => it.into_node(),
+      ArrayAssignmentTargetElement::PrivateFieldExpression(it) => it.into_node(),
+      ArrayAssignmentTargetElement::ArrayAssignmentTarget(it) => it.into_node(),
+      ArrayAssignmentTargetElement::ObjectAssignmentTarget(it) => it.into_node(),
+    }
+  }
+}
+
+impl SourceRanged for ArrayAssignmentTargetElement<'_> {
+  #[inline]
+  fn start(&self) -> SourcePos {
+    SourcePos::new(GetSpan::span(self).start)
+  }
+
+  #[inline]
+  fn end(&self) -> SourcePos {
+    SourcePos::new(GetSpan::span(self).end)
+  }
+}
+
 impl<'a> IntoNode<'a> for &'a ArrayExpressionElement<'a> {
   fn into_node(self) -> AstKind<'a> {
     match self {
@@ -3775,6 +3825,30 @@ impl<'a> IntoNode<'a> for &'a ArrayExpressionElement<'a> {
 }
 
 impl SourceRanged for ArrayExpressionElement<'_> {
+  #[inline]
+  fn start(&self) -> SourcePos {
+    SourcePos::new(GetSpan::span(self).start)
+  }
+
+  #[inline]
+  fn end(&self) -> SourcePos {
+    SourcePos::new(GetSpan::span(self).end)
+  }
+}
+
+impl<'a> IntoNode<'a> for &'a ArrayPatternElement<'a> {
+  fn into_node(self) -> AstKind<'a> {
+    match self {
+      ArrayPatternElement::Elision(it) => it.into_node(),
+      ArrayPatternElement::BindingIdentifier(it) => it.into_node(),
+      ArrayPatternElement::ObjectPattern(it) => it.into_node(),
+      ArrayPatternElement::ArrayPattern(it) => it.into_node(),
+      ArrayPatternElement::AssignmentPattern(it) => it.into_node(),
+    }
+  }
+}
+
+impl SourceRanged for ArrayPatternElement<'_> {
   #[inline]
   fn start(&self) -> SourcePos {
     SourcePos::new(GetSpan::span(self).start)
@@ -4591,6 +4665,7 @@ impl<'a> IntoNode<'a> for &'a ObjectPropertyKind<'a> {
   fn into_node(self) -> AstKind<'a> {
     match self {
       ObjectPropertyKind::ObjectProperty(it) => it.into_node(),
+      ObjectPropertyKind::MethodProperty(it) => it.into_node(),
       ObjectPropertyKind::SpreadProperty(it) => it.into_node(),
     }
   }

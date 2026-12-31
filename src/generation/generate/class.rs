@@ -25,7 +25,6 @@ pub(super) fn gen_class_method<'a>(node: &'a MethodDefinition<'a>, context: &mut
       is_generator: func.generator,
       is_optional: node.optional,
       is_override: node.r#override,
-      is_readonly: is_readonly_accessor(node, context),
       computed: node.key.is_computed(),
       key: (&node.key).into_node(),
       type_params: func.type_parameters.as_ref().map(|x| x.into_node()),
@@ -548,7 +547,7 @@ pub(super) fn gen_line_breaking_comments_in_modifiers<'a>(
 }
 
 /// Errors when a class member has a modifier that's not allowed and that oxc doesn't have an
-/// error for or store in the ast (ex. `default x;`), since formatting would remove it.
+/// error for or store in the ast (ex. `const constructor() {}`), since formatting would remove it.
 fn check_dropped_modifiers<'a>(node: Node<'a>, decorators: &[Decorator<'a>], key: &PropertyKey<'a>, context: &mut Context<'a>) {
   let start = decorators
     .last()
@@ -559,7 +558,7 @@ fn check_dropped_modifiers<'a>(node: Node<'a>, decorators: &[Decorator<'a>], key
   let dropped_modifier = modifiers_range
     .tokens_fast(context.program)
     .iter()
-    .find(|t| matches!(t.kind, TokenKind::Default | TokenKind::Const | TokenKind::In | TokenKind::Out));
+    .find(|t| matches!(t.kind, TokenKind::Const | TokenKind::In | TokenKind::Out));
   if let Some(token) = dropped_modifier {
     context.program_state.diagnostics.push(GenerateDiagnostic {
       message: format!(
@@ -569,20 +568,4 @@ fn check_dropped_modifiers<'a>(node: Node<'a>, decorators: &[Decorator<'a>], key
       ),
     });
   }
-}
-
-/// Gets if a getter or setter has a `readonly` modifier, which isn't allowed, but
-/// oxc doesn't have an error for it or store it in the ast.
-fn is_readonly_accessor<'a>(node: &'a MethodDefinition<'a>, context: &Context<'a>) -> bool {
-  if !matches!(node.kind, MethodDefinitionKind::Get | MethodDefinitionKind::Set) {
-    return false;
-  }
-  let start = node
-    .decorators
-    .last()
-    .map(|d| d.end())
-    .filter(|end| *end <= node.key.start())
-    .unwrap_or_else(|| node.start());
-  let modifiers_range = SourceRange::new(start, node.key.start());
-  modifiers_range.tokens_fast(context.program).iter().any(|t| t.kind == TokenKind::Readonly)
 }
