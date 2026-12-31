@@ -1,0 +1,209 @@
+== should add parens to a string after an empty statement so it doesn't become a directive ==
+; "use strict";
+a;
+
+function f() {
+    ; 'use strict';
+    return this;
+}
+
+const g = () => {
+    ;;"a"; "b";
+};
+
+[expect]
+("use strict");
+a;
+
+function f() {
+    ("use strict");
+    return this;
+}
+
+const g = () => {
+    ("a");
+    "b";
+};
+
+== should keep the parens of a string that would become a directive ==
+("use strict");
+(("a"));
+"b";
+
+function f() {
+    "use strict";
+    ("a");
+    return this;
+}
+
+[expect]
+("use strict");
+"a";
+"b";
+
+function f() {
+    "use strict";
+    ("a");
+    return this;
+}
+
+== should not add parens to a string that can't become a directive ==
+a;
+; "b";
+("c");
+
+{
+    ; "d";
+}
+
+class C {
+    static {
+        ; "e";
+    }
+}
+
+[expect]
+a;
+"b";
+"c";
+
+{
+    "d";
+}
+
+class C {
+    static {
+        "e";
+    }
+}
+
+== should keep parens on a string in directive position of a namespace or module block ==
+namespace A {
+    ; "use strict";
+}
+
+namespace B {
+    ("use strict");
+}
+
+declare module "a" {
+    ("use strict");
+}
+
+declare global {
+    ; "use strict";
+}
+
+[expect]
+namespace A {
+    ("use strict");
+}
+
+namespace B {
+    ("use strict");
+}
+
+declare module "a" {
+    ("use strict");
+}
+
+declare global {
+    ("use strict");
+}
+
+== should keep trailing comments outside parens added for a string after an empty statement ==
+; "use strict" /* a
+b */;
+
+function f() {
+    ; "use strict" // comment
+    ;
+}
+
+[expect]
+("use strict") /* a
+b */;
+
+function f() {
+    ("use strict") // comment
+    ;
+}
+
+== should keep parens on a string in directive position of methods and after a hashbang ==
+#!/usr/bin/env node
+; "use strict";
+
+class C {
+    m() {
+        ; "use strict";
+    }
+}
+
+const o = {
+    m() {
+        ("use strict");
+    },
+};
+
+[expect]
+#!/usr/bin/env node
+("use strict");
+
+class C {
+    m() {
+        ("use strict");
+    }
+}
+
+const o = {
+    m() {
+        ("use strict");
+    },
+};
+
+== should keep an ignored string statement from becoming a directive ==
+;
+// dprint-ignore
+"use strict";
+
+function f() {
+    // dprint-ignore
+    ; "use strict";
+}
+
+[expect]
+// dprint-ignore
+;"use strict";
+
+function f() {
+    // dprint-ignore
+    ;"use strict";
+}
+
+== should unwrap redundant outer parens on a string in directive position ==
+(("use strict"));
+
+function f() {
+    ((
+        // comment
+        "use strict"
+    ));
+}
+
+function g() {
+    (/** @type {string} */ ("use strict"));
+}
+
+[expect]
+("use strict");
+
+function f() {
+    (
+        // comment
+        "use strict"
+    );
+}
+
+function g() {
+    /** @type {string} */ ("use strict");
+}

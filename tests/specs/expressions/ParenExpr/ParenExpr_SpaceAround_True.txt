@@ -196,3 +196,9 @@ typeAssertedNumber = /* @type {number} */ numberOrString;
 [expect]
 ( <number> thing )--;
 ( thing as number )--;
+
+== should add spaces around parens added for a string after an empty statement ==
+; "use strict";
+
+[expect]
+( "use strict" );
