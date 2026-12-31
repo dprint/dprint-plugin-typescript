@@ -71,6 +71,153 @@ export class Test
 {
 }
 
+== should keep the extends beside the header when its type arguments don't fit on the next line ==
+export class Test extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> {
+}
+
+export class Test2 extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> implements Other2 {
+}
+
+[expect]
+export class Test extends Other<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> {
+}
+
+export class Test2 extends Other<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> implements Other2 {
+}
+
+== should print the extends and its type arguments on the next lines when it doesn't fit beside the header ==
+export class TestTestTestTestTestTestTest extends OtherOtherOther<TestingThisOut, WithVeryLong, TypeList> {
+}
+
+[expect]
+export class TestTestTestTestTestTestTest
+    extends OtherOtherOther<
+        TestingThisOut,
+        WithVeryLong,
+        TypeList
+    >
+{
+}
+
+== should keep the extends beside the header when its type arguments don't fit on the next line and have a trailing comment ==
+export class Test extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> /* comment */ {
+}
+
+export class Test2 extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> // comment
+{
+}
+
+export class Test3 extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> /* comment */ implements Other2 {
+}
+
+[expect]
+export class Test extends Other<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> /* comment */ {
+}
+
+export class Test2 extends Other<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> // comment
+{
+}
+
+export class Test3 extends Other<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> /* comment */ implements Other2 {
+}
+
+== should not treat an inline multi-line type argument ending at start_column + 1 as multi-line type arguments ==
+export class Test extends SomeLongClassName<{} /* aaaaaaaaaaaaaaa
+ab*/> {
+}
+
+[expect]
+export class Test
+    extends SomeLongClassName<{} /* aaaaaaaaaaaaaaa
+ab*/>
+{
+}
+
+== should handle extends type arguments at the line width boundary, with mixins, generic params, and comments ==
+export class TestTestTestTestTestTest extends OtherOtherOthe<TestingThisOut, WithVeryLong, TypeList> {
+}
+
+export class Test extends MyMixin(Arg1, Arg2)<TestingThisOut, WithVeryLong, TypeArgumentList> {
+}
+
+export class Test2 extends veryLongObject.veryLongProperty<TestingThisOut, WithVeryLong, TypeArgumentList> {
+}
+
+export class Test3<T> extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> {
+}
+
+export class Test4 // comment
+    extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> {
+}
+
+export class Test5 extends Other /* dprint-ignore */ <TestingThisOut, WithVeryLong, TypeArgumentList> {
+}
+
+[expect]
+export class TestTestTestTestTestTest
+    extends OtherOtherOthe<
+        TestingThisOut,
+        WithVeryLong,
+        TypeList
+    >
+{
+}
+
+export class Test extends MyMixin(Arg1, Arg2)<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> {
+}
+
+export class Test2 extends veryLongObject.veryLongProperty<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> {
+}
+
+export class Test3<T> extends Other<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList
+> {
+}
+
+export class Test4 // comment
+    extends Other<
+        TestingThisOut,
+        WithVeryLong,
+        TypeArgumentList
+    >
+{
+}
+
+export class Test5
+    extends Other /* dprint-ignore */<TestingThisOut, WithVeryLong, TypeArgumentList>
+{
+}
+
 == should print an implements clause ==
 export class Test implements Other {
 }

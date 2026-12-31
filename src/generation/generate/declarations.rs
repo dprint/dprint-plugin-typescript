@@ -91,34 +91,7 @@ pub(super) fn gen_class_decl_or_expr<'a>(node: ClassDeclOrExpr<'a>, context: &mu
     items.extend(gen_node(type_params, context));
   }
   if let Some(super_class) = node.super_class {
-    items.push_condition(conditions::new_line_if_hanging_space_otherwise(
-      context.arena,
-      conditions::NewLineIfHangingSpaceOtherwiseOptions {
-        start_lsil: start_header_lsil,
-        end_lsil: None,
-        space_char: Some(
-          conditions::if_above_width_or(
-            context.config.indent_width,
-            Signal::SpaceOrNewLine.into_print_items(context.arena),
-            " ".into_print_items(context.arena),
-          )
-          .into_print_items(context.arena),
-        ),
-      },
-    ));
-    items.extend(indented_if_start_of_line({
-      let mut items = PrintItems::new(context.arena);
-      items.push_sc(sc!("extends "));
-      items.extend(new_line_group({
-        let mut items = PrintItems::new(context.arena);
-        items.extend(gen_node(super_class, context));
-        if let Some(super_type_params) = node.super_type_params {
-          items.extend(gen_node(super_type_params, context));
-        }
-        items
-      }));
-      items
-    }));
+    items.extend(gen_class_extends(super_class, node.super_type_params, start_header_lsil, context));
   }
   items.extend(gen_extends_or_implements(
     GenExtendsOrImplementsOptions {
@@ -173,6 +146,149 @@ pub(super) fn gen_class_decl_or_expr<'a>(node: ClassDeclOrExpr<'a>, context: &mu
     )
     .into_print_items(context.arena)
   }
+}
+
+/// Generates the `extends` clause of a class, which goes on the line after the header when it doesn't
+/// fit beside it. When its type arguments don't fit on that line either, the clause stays beside the
+/// header with them on their own lines, which is where it would be when formatting again.
+///
+/// ```ts
+/// class Test extends Base<
+///     Argument,
+///     OtherArgument
+/// > {
+/// }
+/// ```
+fn gen_class_extends<'a>(
+  super_class: Node<'a>,
+  type_args: Option<Node<'a>>,
+  start_header_lsil: LineStartIndentLevel,
+  context: &mut Context<'a>,
+) -> PrintItems<'a> {
+  let arena = context.arena;
+  let generated_super_class = gen_node(super_class, context);
+  // when preferring a single line, the type arguments don't stay on their own lines when formatting again;
+  // when they already start on a new line after `<`, they already break outside the group
+  let tracked_lns = match type_args {
+    Some(Node::TSTypeParameterInstantiation(type_args_node))
+      if !context.config.type_parameters_prefer_single_line
+        && !type_args_node.params.is_empty()
+        && !node_helpers::get_use_new_lines_for_nodes(&type_args_node.start(), &type_args_node.params[0], context.program) =>
+    {
+      let open_angle_ln = LineNumber::new("extendsTypeArgsOpen");
+      let first_arg_ln = LineNumber::new("extendsTypeArgsFirstArg");
+      context.class_extends_type_args_lns = Some((type_args_node.start(), open_angle_ln, first_arg_ln));
+      Some((open_angle_ln, first_arg_ln))
+    }
+    _ => None,
+  };
+  let generated_type_args = type_args.map(|type_args| gen_node(type_args, context));
+  // if `type_args` was ignored, `gen_type_parameters` didn't run to emit the line numbers
+  let tracked_lns = tracked_lns.filter(|_| context.class_extends_type_args_lns.take().is_none());
+
+  let space_or_newline = conditions::new_line_if_hanging_space_otherwise(
+    arena,
+    conditions::NewLineIfHangingSpaceOtherwiseOptions {
+      start_lsil: start_header_lsil,
+      end_lsil: None,
+      space_char: Some(
+        conditions::if_above_width_or(
+          context.config.indent_width,
+          Signal::SpaceOrNewLine.into_print_items(arena),
+          " ".into_print_items(arena),
+        )
+        .into_print_items(arena),
+      ),
+    },
+  );
+
+  let Some((open_angle_ln, first_arg_ln)) = tracked_lns else {
+    let mut items = PrintItems::new(arena);
+    items.push_condition(space_or_newline);
+    items.extend(indented_if_start_of_line({
+      let mut items = PrintItems::new(arena);
+      items.push_sc(sc!("extends "));
+      items.extend(new_line_group({
+        let mut items = generated_super_class;
+        if let Some(generated_type_args) = generated_type_args {
+          items.extend(generated_type_args);
+        }
+        items
+      }));
+      items
+    }));
+    return items;
+  };
+
+  let start_isol = IsStartOfLine::new("extendsStart");
+  let end_ln = LineNumber::new("extendsEnd");
+  let region = ir_helpers::InfoRegion::new(arena);
+  region.add(start_isol);
+  region.add(open_angle_ln);
+  region.add(first_arg_ln);
+  region.add(end_ln);
+
+  // the position of the clause when its type arguments didn't fit on the line after the header, which
+  // is remembered because the infos are for the clause beside the header after that
+  let multi_line_type_args_position: &'a Cell<Option<(u32, u32)>> = arena.bump().alloc(Cell::new(None));
+  let mut has_multi_line_type_args = Condition::new(
+    "extendsHasMultiLineTypeArgs",
+    ConditionProperties {
+      condition: arena.alloc_resolver(move |context| {
+        let position = (context.writer_info.line_number, context.writer_info.column_number);
+        if multi_line_type_args_position.get() == Some(position) {
+          return Some(true);
+        }
+        let is_on_next_line = context.resolved_is_start_of_line(start_isol)?;
+        // wait until the type arguments have finished printing before checking their line numbers
+        let _ = context.resolved_line_number(end_ln)?;
+        let open_angle_ln = context.resolved_line_number(open_angle_ln)?;
+        let first_arg_ln = context.resolved_line_number(first_arg_ln)?;
+        let is_multi_line = is_on_next_line && first_arg_ln > open_angle_ln;
+        if is_multi_line {
+          multi_line_type_args_position.set(Some(position));
+        }
+        Some(is_multi_line)
+      }),
+      true_path: None,
+      false_path: None,
+    },
+  );
+  let has_multi_line_type_args_ref = has_multi_line_type_args.create_reference();
+  let reevaluation = has_multi_line_type_args.create_reevaluation();
+  has_multi_line_type_args.set_unknown_same_as_false();
+
+  let super_class = generated_super_class.into_rc_path();
+  let type_args = generated_type_args.and_then(PrintItems::into_rc_path);
+
+  let mut items = region.gen_start(arena);
+  items.push_condition(has_multi_line_type_args);
+  items.push_condition(space_or_newline);
+  items.extend(indented_if_start_of_line({
+    let mut items = PrintItems::new(arena);
+    items.push_info(start_isol);
+    items.push_sc(sc!("extends "));
+    // the new line group makes the clause go on the next line before its type arguments do
+    items.push_condition(if_true_or(
+      "typeArgsOutsideNewLineGroupIfMultiLine",
+      has_multi_line_type_args_ref.create_resolver(arena),
+      {
+        let mut items = new_line_group(super_class.into_print_items(arena));
+        items.extend(type_args.into_print_items(arena));
+        items
+      },
+      new_line_group({
+        let mut items = super_class.into_print_items(arena);
+        items.extend(type_args.into_print_items(arena));
+        items
+      }),
+    ));
+    items
+  }));
+  items.push_info(end_ln);
+  items.extend(region.gen_end(arena));
+  items.push_reevaluation(reevaluation);
+  items
 }
 
 pub(super) fn gen_export_decl<'a>(node: &'a ExportDeclaration<'a>, context: &mut Context<'a>) -> PrintItems<'a> {

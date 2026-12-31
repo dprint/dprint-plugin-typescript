@@ -189,3 +189,27 @@ const t = // test
 const t = // test
     /* test */ class Test {
     };
+
+== should keep the extends beside the header when its type arguments don't fit on the next line ==
+const t = class Test extends Other<TestingThisOut, WithVeryLong, TypeArgumentList2> {
+};
+
+const u = /* c */
+class Test extends Other<TestingThisOut, WithVeryLong, TypeArgumentList> {
+};
+
+[expect]
+const t = class Test extends Other<
+    TestingThisOut,
+    WithVeryLong,
+    TypeArgumentList2
+> {
+};
+
+const u = /* c */
+    class Test extends Other<
+        TestingThisOut,
+        WithVeryLong,
+        TypeArgumentList
+    > {
+    };

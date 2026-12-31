@@ -9,3 +9,16 @@ class Test<
 [expect]
 class Test<T, TestingThisOut> {
 }
+
+== should print an extends on the next line when its type arguments don't fit on a single line ==
+class Test extends Other<TestingThisOut, TypeArgumentList> {
+}
+
+[expect]
+class Test
+    extends Other<
+        TestingThisOut,
+        TypeArgumentList
+    >
+{
+}

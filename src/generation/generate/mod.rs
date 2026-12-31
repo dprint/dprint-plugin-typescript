@@ -169,6 +169,12 @@ pub(super) fn gen_node_with_inner_gen<'a>(
   }
 
   // generate the node
+  if let Some((range, start_ln)) = context.node_start_ln
+    && range == node_range
+  {
+    context.node_start_ln = None;
+    items.push_info(start_ln);
+  }
   if has_ignore_comment {
     items.push_force_current_line_indentation();
     if let Node::ExpressionStatement(stmt) = node {

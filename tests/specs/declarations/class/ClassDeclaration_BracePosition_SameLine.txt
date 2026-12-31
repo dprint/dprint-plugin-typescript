@@ -16,3 +16,14 @@ class Test extends SomethingReallyReallyReallyLong {
 class Test
     extends SomethingReallyReallyReallyLong {
 }
+
+== should keep extends beside header when open brace pushes next-line type arguments over line width ==
+export class Test extends Other<Testing, Other123456> {
+}
+
+[expect]
+export class Test extends Other<
+    Testing,
+    Other123456
+> {
+}
