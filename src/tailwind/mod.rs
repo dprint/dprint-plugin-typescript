@@ -1062,6 +1062,33 @@ mod test {
     assert!(matches!(sort_class_names(" flex p-4 ", &options, &Project::default()), Cow::Borrowed(_)));
   }
 
+  #[test]
+  fn sorts_classes_missing_from_tailwinds_class_list() {
+    assert_sorts(
+      "transition backdrop-filter-none p-4 hover:order-none filter-none max-w-screen flex order-none",
+      "order-none flex max-w-screen p-4 filter-none backdrop-filter-none transition hover:order-none",
+    );
+    assert_sorts(
+      "backdrop-blur drop-shadow break-words bg-gradient-to-r rounded-tl flex-grow max-w-screen-md @container-size/sidebar filter blur rounded object-right-bottom bg-left-top decoration-clone overflow-ellipsis -bg-conic flex-shrink backdrop-filter",
+      "@container-size/sidebar max-w-screen-md flex-shrink flex-grow rounded rounded-tl -bg-conic bg-gradient-to-r decoration-clone bg-left-top object-right-bottom break-words overflow-ellipsis blur drop-shadow filter backdrop-blur backdrop-filter",
+    );
+    assert_sorts(
+      "flex -order-none order-none/50 max-w-screen/50 max-w-screen-banana max-w-screen-[100px] filter-none/50 backdrop-filter-none/50 p-4",
+      "-order-none order-none/50 max-w-screen/50 max-w-screen-banana max-w-screen-[100px] filter-none/50 backdrop-filter-none/50 flex p-4",
+    );
+    assert_sorts("p-4 !order-none filter-none! order-none order-none", "!order-none order-none p-4 filter-none!");
+    let theme = BTreeMap::from([("--breakpoint-3xl".to_string(), "120rem".to_string())]);
+    let project = Project {
+      prefix: Some("tw"),
+      theme: &theme,
+      ..Default::default()
+    };
+    assert_eq!(
+      sort_class_names("tw:p-4 tw:max-w-screen-3xl tw:order-none tw:flex", &Default::default(), &project),
+      "tw:order-none tw:flex tw:max-w-screen-3xl tw:p-4"
+    );
+  }
+
   // the tests below are ported from prettier-plugin-tailwindcss
 
   #[test]
@@ -1160,14 +1187,6 @@ mod test {
     assert_sorts(
       "idonotexist sm:p-0 p-0 idonotexist p-0 idonotexist",
       "idonotexist idonotexist idonotexist p-0 sm:p-0",
-    );
-  }
-
-  #[test]
-  fn sorts_classes_missing_from_tailwinds_class_list() {
-    assert_sorts(
-      "transition backdrop-filter-none p-4 hover:order-none filter-none max-w-screen flex order-none",
-      "order-none flex max-w-screen p-4 filter-none backdrop-filter-none transition hover:order-none",
     );
   }
 
