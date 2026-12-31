@@ -686,9 +686,12 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
     return false;
   }
 
+  let parent = node.into_node().parent(context.program).unwrap();
+
   // keep for `("use strict");` because the string would be a directive without them
-  if let Some(Node::ExpressionStatement(stmt)) = node.into_node().parent(context.program)
+  if let Node::ExpressionStatement(stmt) = parent
     && is_string_expr_stmt_in_directive_position(stmt, context)
+    && !has_kept_inner_paren_expr(node, context)
   {
     return false;
   }
@@ -707,7 +710,6 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
 
   // keep for `(val as number)++` or `(<number>val)++`
   // (oxc doesn't have a paren expr in these, so `gen_update_expr` adds the parens instead)
-  let parent = node.into_node().parent(context.program).unwrap();
   if parent.kind() == NodeKind::UpdateExpression && matches!(node.expression, Expression::TSAsExpression(_) | Expression::TSTypeAssertion(_)) {
     return false;
   }
@@ -849,6 +851,17 @@ pub(super) fn should_skip_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, 
       _ => return false,
     };
     computed && key_range.contains(&range)
+  }
+
+  fn has_kept_inner_paren_expr<'a>(node: &'a ParenthesizedExpression<'a>, context: &Context<'a>) -> bool {
+    let mut expr = &node.expression;
+    while let Expression::ParenthesizedExpression(inner) = expr {
+      if !should_skip_paren_expr(inner, context) {
+        return true;
+      }
+      expr = &inner.expression;
+    }
+    false
   }
 }
 

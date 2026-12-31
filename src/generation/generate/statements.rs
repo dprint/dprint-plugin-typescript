@@ -49,7 +49,13 @@ pub(super) fn gen_string_literal<'a>(node: &'a StringLiteral<'a>, context: &mut 
 /// Generates a directive (ex. `"use strict";`), which swc had as an expression
 /// statement of a string literal.
 pub(super) fn gen_directive<'a>(node: &'a Directive<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  gen_expr_stmt_like((&node.expression).into_node(), false, context)
+  let mut items = gen_expr_stmt_like((&node.expression).into_node(), false, context);
+  // keep the semicolon with `semicolons: asi` when an ignored string statement follows, so the
+  // semicolon added before that statement stays an empty statement instead of ending this directive
+  if !context.config.semicolons.is_true() && is_directive_before_ignored_string_expr_stmt(node, context) {
+    items.push_sc(sc!(";"));
+  }
+  items
 }
 
 pub(super) fn get_tpl_element_class_names_sort_options<'a>(node: &'a TemplateElement<'a>, context: &Context<'a>) -> Option<tailwind::SortOptions> {
@@ -1273,7 +1279,7 @@ pub(super) fn gen_expr_stmt<'a>(stmt: &'a ExpressionStatement<'a>, context: &mut
 
 /// Gets if the statement is a string (ex. `; "use strict";` or `("use strict");`) that
 /// would be a directive without parens, which is when only empty statements, which
-/// aren't kept, come before it in a file or function body.
+/// aren't kept, come before it in a file, function body, or module block.
 pub(super) fn is_string_expr_stmt_in_directive_position<'a>(stmt: &'a ExpressionStatement<'a>, context: &Context<'a>) -> bool {
   let mut expr = &stmt.expression;
   while let Expression::ParenthesizedExpression(paren_expr) = expr {
@@ -1285,12 +1291,31 @@ pub(super) fn is_string_expr_stmt_in_directive_position<'a>(stmt: &'a Expression
   let stmts = match stmt.into_node().parent(context.program) {
     Some(Node::Program(program)) => &program.body,
     Some(Node::FunctionBody(body)) => &body.statements,
+    Some(Node::TSModuleBlock(block)) => &block.body,
     _ => return false,
   };
   stmts
     .iter()
-    .take_while(|other| other.start() < stmt.start())
-    .all(|other| matches!(other, Statement::EmptyStatement(_)))
+    .find(|other| !matches!(other, Statement::EmptyStatement(_)))
+    .is_some_and(|first| first.start() == stmt.start())
+}
+
+/// Gets if the directive is the last directive before an ignored bare string statement, which
+/// keeps its leading semicolon instead of being parenthesized.
+pub(super) fn is_directive_before_ignored_string_expr_stmt<'a>(directive: &'a Directive<'a>, context: &Context<'a>) -> bool {
+  let (directives, stmts) = match directive.into_node().parent(context.program) {
+    Some(Node::Program(program)) => (&program.directives, &program.body),
+    Some(Node::FunctionBody(body)) => (&body.directives, &body.statements),
+    Some(Node::TSModuleBlock(block)) => (&block.directives, &block.body),
+    _ => return false,
+  };
+  if directives.last().is_none_or(|last| last.start() != directive.start()) {
+    return false;
+  }
+  stmts.iter().find(|stmt| !matches!(stmt, Statement::EmptyStatement(_))).is_some_and(|stmt| {
+    matches!(stmt, Statement::ExpressionStatement(expr_stmt) if matches!(expr_stmt.expression, Expression::StringLiteral(_)))
+      && has_stmt_ignore_comment(stmt.into_node(), context)
+  })
 }
 
 /// Generates the expression of an expression statement or directive followed by its semi-colon.
@@ -1307,11 +1332,15 @@ pub(super) fn gen_expr_stmt_like<'a>(expr: Node<'a>, is_do_while_body: bool, con
     let add_parens = matches!(expr, Node::StringLiteral(_))
       && matches!(expr.parent(context.program), Some(Node::ExpressionStatement(stmt)) if is_string_expr_stmt_in_directive_position(stmt, context));
     if add_parens {
-      items.push_sc(sc!("("));
-    }
-    items.extend(gen_node(expr, context));
-    if add_parens {
-      items.push_sc(sc!(")"));
+      items.extend(gen_node_with_inner_gen(expr, context, |node_items, context| {
+        surround_with_parens(if context.config.paren_expression_space_around {
+          surround_with_spaces(node_items)
+        } else {
+          node_items
+        })
+      }));
+    } else {
+      items.extend(gen_node(expr, context));
     }
     if context.config.semicolons.is_true() {
       items.push_sc(sc!(";"));

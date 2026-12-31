@@ -12,3 +12,54 @@ a
 [expect]
 ;("use strict")
 a
+
+== should keep an ignored string statement from becoming a directive ==
+;
+// dprint-ignore
+"use strict"
+a
+
+[expect]
+// dprint-ignore
+;"use strict"
+a
+
+== should keep the semicolon of a directive before an ignored string statement ==
+"use client";
+;
+// dprint-ignore
+"use strict"
+a
+
+[expect]
+"use client";
+
+// dprint-ignore
+;"use strict"
+a
+
+== should keep the semicolon on a later line of an ignored directive before an ignored string statement ==
+// dprint-ignore
+"use client"
+;
+// dprint-ignore
+;"use strict"
+a
+
+[expect]
+// dprint-ignore
+"use client"
+;
+// dprint-ignore
+;"use strict"
+a
+
+== should add parens to a string after a real directive and empty statement ==
+"use client";
+; "use strict"
+a
+
+[expect]
+"use client"
+;("use strict")
+a

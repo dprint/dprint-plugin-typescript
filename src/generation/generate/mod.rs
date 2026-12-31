@@ -702,6 +702,9 @@ pub(super) fn is_semicolon_left_out_of_ignored_text<'a>(node: Node<'a>, semicolo
   if semicolon.next_token_fast(program).is_none_or(|token| token.kind == TokenKind::RCurly) {
     return false;
   }
+  if matches!(node, Node::Directive(directive) if is_directive_before_ignored_string_expr_stmt(directive, context)) {
+    return false;
+  }
   return !is_block_stmt_after(semicolon, program);
 
   /// Gets if the statement ends with an empty statement, which is its body or the body of the
@@ -729,16 +732,20 @@ pub(super) fn has_stmt_ignore_comment<'a>(node: Node<'a>, context: &Context<'a>)
     || context.has_ignore_node_comment_text && has_ignore_comment_before_line_start_semicolon(node, context.program, &context.config.ignore_node_comment_text)
 }
 
-/// Generates the semicolon that `semicolons: asi` puts before an ignored expression statement that
-/// would otherwise continue the statement before it, like it does before the ones that aren't
-/// ignored (see `gen_expr_stmt_like`).
+/// Generates the semicolon placed before an ignored expression statement when needed,
+/// either for `semicolons: asi` (see `gen_expr_stmt_like`) or to keep a bare string
+/// statement in directive position from becoming a directive.
 fn gen_semicolon_before_ignored_expr_stmt<'a>(stmt: &'a ExpressionStatement<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
+  // a body without braces stores this for its statement, so it's taken whether it's used or not
+  let brace_condition_ref = context.take_expr_stmt_single_line_parent_brace_ref();
+  if matches!(stmt.expression, Expression::StringLiteral(_)) && is_string_expr_stmt_in_directive_position(stmt, context) {
+    items.push_sc(sc!(";"));
+    return items;
+  }
   if context.config.semicolons.is_true() {
     return items;
   }
-  // a body without braces stores this for its statement, so it's taken whether it's used or not
-  let brace_condition_ref = context.take_expr_stmt_single_line_parent_brace_ref();
   let node = stmt.into_node();
   // nothing before the body of a do while or labeled statement can continue into it
   if matches!(node.parent(context.program), Some(Node::DoWhileStatement(_) | Node::LabeledStatement(_))) {
