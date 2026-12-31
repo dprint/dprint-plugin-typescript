@@ -1243,21 +1243,19 @@ where
         let start_lsil = LineStartIndentLevel::new("startArrow");
         let node = nodes.into_iter().next().unwrap();
         let comma_token = context.token_finder.get_next_token_if_comma(&node);
-        // like the other arguments, the comma is used whether or not the arrow function's body goes
-        // on the next line, and it goes before the comments after it
         let arrow_start_ln = LineNumber::new("arrowStart");
         let generated_node = match trailing_commas {
-          TrailingCommas::Always => gen_node_with_separator(node, sc!(",").into_print_items(context.arena), context),
+          TrailingCommas::Always => {
+            // like the other arguments, the comma is used whether or not the arrow function's body goes
+            // on the next line, and it goes before the comments after it
+            gen_node_with_separator(node, sc!(",").into_print_items(context.arena), context)
+          }
           // when the arrow function goes on the line after the open paren, the arguments are
           // multi-line and get a trailing comma, as they do when the output is formatted again
           TrailingCommas::OnlyMultiLine => {
             let comma = if_true(
               "trailingCommaIfArrowOnNextLine",
-              context.arena.alloc_resolver(move |context| {
-                let start_ln = context.resolved_line_number(start_ln)?;
-                let arrow_start_ln = context.resolved_line_number(arrow_start_ln)?;
-                Some(start_ln != arrow_start_ln)
-              }),
+              condition_resolvers::is_multiple_lines(start_ln, arrow_start_ln),
               sc!(",").into_print_items(context.arena),
             );
             gen_node_with_separator(node, comma.into_print_items(context.arena), context)
@@ -1267,10 +1265,10 @@ where
 
         items.push_info(start_ln);
         items.push_info(start_lsil);
-        items.push_signal(Signal::PossibleNewLine);
         if space_around {
           items.push_signal(Signal::SpaceIfNotTrailing);
         }
+        items.push_signal(Signal::PossibleNewLine);
         items.push_info(arrow_start_ln);
         items.extend(indented_if_start_of_line(generated_node));
         // the comma may disappear, so generate any trailing comments on the same line
@@ -1281,6 +1279,10 @@ where
           "isDifferentLineAndStartLineIndentation",
           context.arena.alloc_resolver(move |context| {
             let start_ln = context.resolved_line_number(start_ln)?;
+            let arrow_start_ln = context.resolved_line_number(arrow_start_ln)?;
+            if start_ln != arrow_start_ln {
+              return Some(true);
+            }
             let start_lsil = context.resolved_line_start_indent_level(start_lsil)?;
             let is_different_line = start_ln != context.writer_info.line_number;
             let is_different_start_line_indentation = start_lsil != context.writer_info.line_start_indent_level;
